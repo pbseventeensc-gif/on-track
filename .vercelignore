@@ -16,6 +16,8 @@ local.properties
 gradlew
 gradlew.bat
 .artifacts/
+spk-local/
+.local-data/
 backups/
 scratch/
 tests/

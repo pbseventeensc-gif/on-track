@@ -49,6 +49,9 @@
         if (id.includes('metric')) return 'Pilih Satuan Data';
         if (id.includes('vehicle') || id.includes('armada')) return 'Pilih Kendaraan';
         if (id.includes('category')) return 'Pilih Kategori';
+        if (id.includes('shift')) return 'Pilih Shift Kerja';
+        if (id.includes('role')) return 'Pilih Posisi / Role';
+        if (id.includes('supplier')) return 'Pilih Supplier';
         return 'Pilih Opsi';
     }
 
@@ -524,8 +527,8 @@
     function enhanceSelect(selectEl) {
         if (!selectEl) return;
 
-        // Do not enhance selects inside modal dialogs (like <dialog>) or mm-editor forms
-        if (selectEl.closest('dialog') || selectEl.closest('.mm-editor') || selectEl.dataset.noCustomDropdown === 'true' || selectEl.classList.contains('no-custom-dropdown')) {
+        // Only skip selects explicitly opted out of custom dropdowns
+        if (selectEl.dataset.noCustomDropdown === 'true' || selectEl.classList.contains('no-custom-dropdown')) {
             if (selectEl._wtrackEnhanced) {
                 selectEl.classList.remove('wtrack-select-hidden');
                 if (selectEl._wtrackTrigger && selectEl._wtrackTrigger.parentNode) {
@@ -597,6 +600,34 @@
             updateTriggerTextWithAvatar(selectEl, trigger);
         });
 
+        // Keep trigger label synced when JS assigns selectEl.value or selectEl.selectedIndex directly
+        const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+        if (valueDesc && valueDesc.get && valueDesc.set) {
+            try {
+                Object.defineProperty(selectEl, 'value', {
+                    configurable: true,
+                    get() { return valueDesc.get.call(this); },
+                    set(v) {
+                        valueDesc.set.call(this, v);
+                        updateTriggerTextWithAvatar(this, trigger);
+                    }
+                });
+            } catch (_) {}
+        }
+        const idxDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+        if (idxDesc && idxDesc.get && idxDesc.set) {
+            try {
+                Object.defineProperty(selectEl, 'selectedIndex', {
+                    configurable: true,
+                    get() { return idxDesc.get.call(this); },
+                    set(v) {
+                        idxDesc.set.call(this, v);
+                        updateTriggerTextWithAvatar(this, trigger);
+                    }
+                });
+            } catch (_) {}
+        }
+
         const observer = new MutationObserver(() => {
             updateTriggerTextWithAvatar(selectEl, trigger);
         });
@@ -636,10 +667,10 @@
         });
 
         document.querySelectorAll('select.form-select').forEach(el => {
-            if (el.closest('dialog') || el.closest('.mm-editor') || el.dataset.noCustomDropdown === 'true' || el.classList.contains('no-custom-dropdown')) {
+            if (el.dataset.noCustomDropdown === 'true' || el.classList.contains('no-custom-dropdown')) {
                 return;
             }
-            if (el.offsetParent !== null || el.id) {
+            if (el.offsetParent !== null || el.id || el.closest('dialog')) {
                 enhanceSelect(el);
             }
         });
@@ -683,6 +714,8 @@
     });
 
     document.addEventListener('hide.bs.modal', closeActiveDropdown);
+    document.addEventListener('close', closeActiveDropdown, true);
+    document.addEventListener('cancel', closeActiveDropdown, true);
 
     window.wtrackDropdown = {
         enhance: enhanceSelect,

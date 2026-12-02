@@ -18,7 +18,7 @@
             branch: 'DM 1',
             role: 'Operator Flatbed & UV',
             machines: ['SQ IMPALA 5', 'DOCAN', 'YH 13'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0812-8899-001',
             status: 'active'
         },
@@ -28,7 +28,7 @@
             branch: 'DM 1',
             role: 'Operator Laser & Cutting',
             machines: ['LASER', 'SUMMA'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0812-8899-002',
             status: 'active'
         },
@@ -38,7 +38,7 @@
             branch: 'DM 2',
             role: 'Operator Indoor Printing',
             machines: ['EPSON S80 - Unit 1', 'EPSON S80 - Unit 2', 'EPSON S60X2 - Unit 1', 'EPSON S60X2 - Unit 2'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0813-1122-003',
             status: 'active'
         },
@@ -48,7 +48,7 @@
             branch: 'DM 2',
             role: 'Operator Outdoor Solvent',
             machines: ['Mesin 512i lebar 3.2 - Unit 1', 'Mesin 512i lebar 3.2 - Unit 2', 'Mesin 1024 i lebar 3.2 - Unit 1'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0813-1122-004',
             status: 'active'
         },
@@ -58,7 +58,7 @@
             branch: 'DM 2',
             role: 'Operator Finishing & Die-Cut',
             machines: ['JWEI 3.2', 'JWEI 1.6 - Unit 1', 'LATEX'],
-            shift: 'Shift 2 (Siang)',
+            shift: 'Shift Malam (21:00 - 09:00)',
             phone: '0813-1122-005',
             status: 'active'
         },
@@ -68,7 +68,7 @@
             branch: 'DM 2',
             role: 'Operator UV & Roll-to-Roll',
             machines: ['UV PULMEN', 'EPSON S80 - Unit 3'],
-            shift: 'Shift 2 (Siang)',
+            shift: 'Shift Malam (21:00 - 09:00)',
             phone: '0813-1122-006',
             status: 'active'
         },
@@ -78,7 +78,7 @@
             branch: 'DM 3',
             role: 'Operator Superwide 5M',
             machines: ['EFI MATAN 5M - Unit 1', 'EFI MATAN 5M - Unit 2', 'Seaming'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0815-5544-007',
             status: 'active'
         },
@@ -88,7 +88,7 @@
             branch: 'DM 3',
             role: 'Operator Proofing & Seaming',
             machines: ['Roland ECO (Proof)', 'Seaming'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0815-5544-008',
             status: 'active'
         },
@@ -98,22 +98,95 @@
             branch: 'Cikokol',
             role: 'Operator Digital Press A3+',
             machines: ['HP Indigo A3'],
-            shift: 'Shift 1 (Pagi)',
+            shift: 'Shift Pagi (09:00 - 21:00)',
             phone: '0817-7788-009',
+            status: 'active'
+        },
+        {
+            id: 'OPR-CHK-01',
+            name: 'Ade Kurniawan',
+            branch: 'DM 1',
+            role: 'Checker',
+            machines: [],
+            shift: 'Shift Malam (21:00 - 09:00)',
+            phone: '',
+            status: 'active'
+        },
+        {
+            id: 'OPR-CHK-02',
+            name: 'Panggih',
+            branch: 'DM 1',
+            role: 'Checker',
+            machines: [],
+            shift: 'Shift Malam (21:00 - 09:00)',
+            phone: '',
+            status: 'active'
+        },
+        {
+            id: 'OPR-CHK-03',
+            name: 'Edi',
+            branch: 'DM 1',
+            role: 'Checker',
+            machines: [],
+            shift: 'Shift Pagi (09:00 - 21:00)',
+            phone: '',
+            status: 'active'
+        },
+        {
+            id: 'OPR-CHK-04',
+            name: 'Guntar',
+            branch: 'DM 1',
+            role: 'Checker',
+            machines: [],
+            shift: 'Shift Pagi (09:00 - 21:00)',
+            phone: '',
             status: 'active'
         }
     ];
+
+    const CHECKER_SEED_KEY = 'wtrack_operators_checkers_seeded_v1';
+    const DEFAULT_CHECKERS = DEFAULT_OPERATORS.filter(o => o.role === 'Checker');
+
+    function normalizeShift(val) {
+        const s = String(val || '').toLowerCase();
+        if (s.includes('pagi') || s.includes('09:00 - 21:00') || s.includes('shift 1')) {
+            return 'Shift Pagi (09:00 - 21:00)';
+        }
+        if (s.includes('malam') || s.includes('21:00 - 09:00') || s.includes('shift 2') || s.includes('shift 3') || s.includes('siang')) {
+            return 'Shift Malam (21:00 - 09:00)';
+        }
+        return 'Shift Pagi (09:00 - 21:00)';
+    }
 
     function read() {
         try {
             const raw = root.localStorage?.getItem(STORAGE_KEY);
             if (raw !== null && raw !== undefined) {
                 const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) return parsed;
+                if (Array.isArray(parsed)) {
+                    let list = parsed.map(r => ({ ...r, shift: normalizeShift(r.shift) }));
+                    if (root.localStorage && !root.localStorage.getItem(CHECKER_SEED_KEY)) {
+                        let added = false;
+                        for (const chk of DEFAULT_CHECKERS) {
+                            const exists = list.some(o =>
+                                o.id === chk.id ||
+                                String(o.name || '').trim().toLowerCase() === chk.name.toLowerCase()
+                            );
+                            if (!exists) {
+                                list.push({ ...chk });
+                                added = true;
+                            }
+                        }
+                        root.localStorage.setItem(CHECKER_SEED_KEY, '1');
+                        if (added) write(list);
+                    }
+                    return list;
+                }
             }
         } catch (e) {
             console.warn('[OperatorMaster] Gagal membaca storage lokal:', e);
         }
+        if (root.localStorage) root.localStorage.setItem(CHECKER_SEED_KEY, '1');
         write(DEFAULT_OPERATORS);
         return DEFAULT_OPERATORS;
     }
@@ -122,6 +195,15 @@
         try {
             if (root.localStorage) {
                 root.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+                root.localStorage.setItem('wtrack_spk_live_sync_ts', String(Date.now()));
+            }
+            root.dispatchEvent?.(new CustomEvent('wtrack:operator-master-updated', {
+                detail: { operators: list },
+            }));
+            if (typeof BroadcastChannel !== 'undefined') {
+                const ch = new BroadcastChannel('wtrack_spk_live_sync');
+                ch.postMessage({ type: 'machine-master-updated', ts: Date.now() });
+                ch.close();
             }
         } catch (e) {
             console.warn('[OperatorMaster] Gagal menyimpan storage lokal:', e);
@@ -199,7 +281,7 @@
         set('opr-name', '');
         set('opr-branch', defaultBranch);
         set('opr-role', defaultRole);
-        set('opr-shift', 'Shift 1 (Pagi)');
+        set('opr-shift', 'Shift Pagi (09:00 - 21:00)');
         set('opr-phone', '');
         set('opr-status', 'active');
         set('opr-notes', '');
@@ -250,6 +332,11 @@
         const r = String(role).toLowerCase().trim();
         const cat = String(machine.category || '').toLowerCase().trim();
         const name = String(machine.name || '').toLowerCase().trim();
+
+        // Role Checker tidak terikat mesin cetak
+        if (r.includes('checker')) {
+            return false;
+        }
 
         // Peran general / all-round
         if (r === 'leader shift' || r.includes('semua') || r === 'all' || r === 'operator cetak') {
@@ -307,6 +394,28 @@
         renderMachineCheckboxes(checked, branch, role);
     }
 
+    function syncSelectAllCheckbox() {
+        const boxes = Array.from(root.document?.querySelectorAll('.operator-machine-check') || []);
+        const selectAll = root.document?.getElementById('opr-select-all-machines');
+        if (!selectAll) return;
+        if (boxes.length === 0) {
+            selectAll.checked = false;
+            selectAll.indeterminate = false;
+            selectAll.disabled = true;
+            return;
+        }
+        selectAll.disabled = false;
+        const checkedCount = boxes.filter(cb => cb.checked).length;
+        selectAll.checked = checkedCount === boxes.length;
+        selectAll.indeterminate = checkedCount > 0 && checkedCount < boxes.length;
+    }
+
+    function toggleAllMachines(checked) {
+        const boxes = root.document?.querySelectorAll('.operator-machine-check') || [];
+        boxes.forEach(cb => { cb.checked = !!checked; });
+        syncSelectAllCheckbox();
+    }
+
     function renderMachineCheckboxes(assignedMachines, currentBranch, currentRole) {
         const container = root.document?.getElementById('opr-machines-container');
         if (!container) return;
@@ -340,6 +449,7 @@
 
         if (availableMachines.length === 0) {
             container.innerHTML = `<span class="text-muted extra-small py-2"><i class="bi bi-info-circle me-1"></i>Tidak ada mesin dengan kategori "${role}" di cabang ${branch}.</span>`;
+            syncSelectAllCheckbox();
             return;
         }
 
@@ -348,13 +458,14 @@
             const catBadge = m.category ? `<span class="badge bg-light text-muted border ms-1" style="font-size:9.5px;">${m.category}</span>` : '';
             return `
                 <div class="form-check form-check-inline me-3 mb-1.5 py-0.5">
-                    <input class="form-check-input operator-machine-check" type="checkbox" id="chk-m-${m.id}" value="${m.name}" ${isChecked ? 'checked' : ''}>
+                    <input class="form-check-input operator-machine-check" type="checkbox" id="chk-m-${m.id}" value="${m.name}" ${isChecked ? 'checked' : ''} onchange="OperatorMaster.syncSelectAllCheckbox()">
                     <label class="form-check-label extra-small text-dark fw-medium" for="chk-m-${m.id}" style="cursor:pointer;">
                         ${m.name} ${catBadge}
                     </label>
                 </div>
             `;
         }).join('');
+        syncSelectAllCheckbox();
     }
 
     function save(e) {
@@ -558,12 +669,14 @@
                         </span>
                     </td>
                     <td class="text-end" style="width: 90px;">
-                        <button type="button" class="btn btn-sm btn-light border py-0.5 px-2 text-primary aerotrack-input me-1" style="height:28px; font-size:11.5px;" onclick="window.OperatorMaster.edit('${row.id}')" title="Edit Data Operator">
-                            <i class="bi bi-pencil"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-light border py-0.5 px-1.5 text-danger aerotrack-input" style="height:28px; font-size:11.5px;" onclick="window.OperatorMaster.deleteOperator('${row.id}')" title="Hapus Operator">
-                            <i class="bi bi-trash"></i>
-                        </button>
+                        <div class="mm-row-actions justify-content-end">
+                            <button type="button" class="mm-icon-button" onclick="window.OperatorMaster.edit('${row.id}')" title="Edit Data Operator" aria-label="Edit ${esc(row.name)}">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button type="button" class="mm-icon-button mm-disable" onclick="window.OperatorMaster.deleteOperator('${row.id}')" title="Hapus Operator" aria-label="Hapus ${esc(row.name)}">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
                     </td>
                 </tr>
             `;
@@ -654,13 +767,13 @@
                         <div class="row g-2 mb-2">
                             <div class="col-md-6">
                                 <label class="form-label extra-small fw-semibold mb-1">Cabang *</label>
-                                <select id="opr-branch" class="form-select form-select-sm" data-no-custom-dropdown="true" onchange="window.OperatorMaster.onRoleOrBranchChange()">
+                                <select id="opr-branch" class="form-select form-select-sm" onchange="window.OperatorMaster.onRoleOrBranchChange()">
                                     ${branchCodes.map(b => `<option value="${b}">${b}</option>`).join('')}
                                 </select>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label extra-small fw-semibold mb-1">Peran / Posisi</label>
-                                <select id="opr-role" class="form-select form-select-sm" data-no-custom-dropdown="true" onchange="window.OperatorMaster.onRoleOrBranchChange()">
+                                <select id="opr-role" class="form-select form-select-sm" onchange="window.OperatorMaster.onRoleOrBranchChange()">
                                     <option value="Operator Indoor Printing">Operator Indoor Printing</option>
                                     <option value="Operator Outdoor Solvent">Operator Outdoor Solvent</option>
                                     <option value="Operator Flatbed & UV">Operator Flatbed & UV</option>
@@ -669,6 +782,7 @@
                                     <option value="Operator Laser & Cutting">Operator Laser & Cutting</option>
                                     <option value="Operator Finishing & Die-Cut">Operator Finishing & Die-Cut</option>
                                     <option value="Operator Cetak (Semua Kategori)">Operator Cetak (Semua Kategori)</option>
+                                    <option value="Checker">Checker</option>
                                     <option value="Leader Shift">Leader Shift / All-Round</option>
                                 </select>
                             </div>
@@ -676,11 +790,10 @@
 
                         <div class="row g-2 mb-3">
                             <div class="col-md-4">
-                                <label class="form-label extra-small fw-semibold mb-1">Shift Kerja</label>
-                                <select id="opr-shift" class="form-select form-select-sm" data-no-custom-dropdown="true">
-                                    <option value="Shift 1 (Pagi)">Shift 1 (Pagi)</option>
-                                    <option value="Shift 2 (Siang)">Shift 2 (Siang)</option>
-                                    <option value="Shift 3 (Malam)">Shift 3 (Malam)</option>
+                                <label class="form-label extra-small fw-semibold mb-1">Shift Kerja (2 Shift)</label>
+                                <select id="opr-shift" class="form-select form-select-sm">
+                                    <option value="Shift Pagi (09:00 - 21:00)">Shift Pagi (09:00 - 21:00 WIB)</option>
+                                    <option value="Shift Malam (21:00 - 09:00)">Shift Malam (21:00 - 09:00 WIB)</option>
                                 </select>
                             </div>
                             <div class="col-md-4">
@@ -689,7 +802,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label extra-small fw-semibold mb-1">Status Keaktifan</label>
-                                <select id="opr-status" class="form-select form-select-sm" data-no-custom-dropdown="true">
+                                <select id="opr-status" class="form-select form-select-sm">
                                     <option value="active">Aktif Bekerja</option>
                                     <option value="off">Libur</option>
                                     <option value="leave">Cuti</option>
@@ -699,13 +812,19 @@
 
                         <!-- Mesin yang Dijalankan -->
                         <div class="mb-3 p-3 bg-light rounded-3 border">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                                 <label class="form-label extra-small fw-bold text-dark mb-0">
                                     <i class="bi bi-cpu me-1 text-primary"></i>Mesin yang Dijalankan (Sertifikasi Mesin)
                                 </label>
-                                <span id="opr-machine-filter-info" class="badge bg-white text-primary border" style="font-size: 10px; font-weight: 600;">
-                                    Khusus Mesin Indoor
-                                </span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <label class="form-check form-check-inline mb-0 d-inline-flex align-items-center gap-1 extra-small fw-semibold text-primary" style="cursor:pointer;">
+                                        <input class="form-check-input mt-0" type="checkbox" id="opr-select-all-machines" onchange="OperatorMaster.toggleAllMachines(this.checked)">
+                                        <span>Pilih Semua Mesin</span>
+                                    </label>
+                                    <span id="opr-machine-filter-info" class="badge bg-white text-primary border" style="font-size: 10px; font-weight: 600;">
+                                        Khusus Mesin Indoor
+                                    </span>
+                                </div>
                             </div>
                             <div id="opr-machines-container" class="d-flex flex-wrap align-items-center">
                                 <!-- Checkboxes rendered by renderMachineCheckboxes() -->
@@ -744,7 +863,9 @@
         getOperatorsForBranch,
         renderMachineCheckboxes,
         matchMachineToRole,
-        onRoleOrBranchChange
+        onRoleOrBranchChange,
+        toggleAllMachines,
+        syncSelectAllCheckbox
     };
 
     root.OperatorMaster = api;

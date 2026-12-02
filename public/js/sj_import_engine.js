@@ -208,10 +208,16 @@
     function parseWellenSuratJalanSheet(rows2D, sheetName = '', fileName = '', adminSJLookup = null) {
         let sjNumber = '';
         let customer = '';
+        let customerRowIdx = -1;
+        let customerColIdx = -1;
         let storeDestination = '';
+        let customerAddress = '';
         let dateStr = '';
         let inputSJDate = '';
         let dibuatOleh = '';
+        let invNumber = '';
+        let docFileName = '';
+        let poNumber = '';
         let totalQty = '';
         const items = [];
 
@@ -237,7 +243,7 @@
                 }
             }
 
-            // 2. Detect "Kepada Yth" and Customer Name
+            // 2. Detect "Kepada Yth" and Customer Name (+ address on the next row)
             if (/Kepada\s*Yth/i.test(fullRowText)) {
                 for (let nextR = r; nextR <= Math.min(r + 3, rows2D.length - 1); nextR++) {
                     const nextRow = rows2D[nextR];
@@ -245,10 +251,26 @@
                         const cell = String(nextRow[c] || '').trim();
                         if (cell && !/Kepada\s*Yth/i.test(cell) && cell.length > 2) {
                             if (/PT|CV|TOKO|STORE|WARUNG|AGEN|IBU|BAPAK/i.test(cell) || (nextR > r && !customer)) {
-                                if (!customer) customer = cell;
+                                if (!customer) {
+                                    customer = cell;
+                                    customerRowIdx = nextR;
+                                    customerColIdx = c;
+                                }
                             }
                         }
                     }
+                }
+                if (customerRowIdx >= 0 && customerRowIdx + 1 < rows2D.length && !customerAddress) {
+                    const addrRow = rows2D[customerRowIdx + 1];
+                    const candidates = [];
+                    for (let c = 0; c < addrRow.length; c++) {
+                        const cell = String(addrRow[c] || '').trim();
+                        if (!cell || cell.length < 10) continue;
+                        if (/pasar\s*minggu|duren\s*tiga|wellen/i.test(cell)) continue;
+                        candidates.push({ c, cell, dist: Math.abs(c - customerColIdx) });
+                    }
+                    candidates.sort((a, b) => a.dist - b.dist);
+                    if (candidates[0]) customerAddress = candidates[0].cell;
                 }
             }
 
@@ -333,7 +355,37 @@
                 }
             }
 
-            // 6. Detect Dibuat Oleh
+            // 6. Detect Inv / WPP, Nama File, PO in footer
+            if (!invNumber) {
+                const wppMatch = fullRowText.match(/\b(WPP\s*[-_0-9]+)\b/i);
+                if (wppMatch) invNumber = wppMatch[1].replace(/\s+/g, ' ').trim();
+            }
+            if (!invNumber && /\b(?:inv|invoice)\b/i.test(fullRowText)) {
+                const nonEmpty = row.map(x => String(x || '').trim()).filter(Boolean);
+                const idx = nonEmpty.findIndex(x => /^(?:inv|invoice)\b/i.test(x));
+                if (idx >= 0) {
+                    const val = nonEmpty.slice(idx + 1).find(x => !/^[:：\-]+$/.test(x));
+                    if (val) invNumber = val;
+                }
+            }
+            if (!docFileName && /nama\s*file/i.test(fullRowText)) {
+                const nonEmpty = row.map(x => String(x || '').trim()).filter(Boolean);
+                const idx = nonEmpty.findIndex(x => /nama\s*file/i.test(x));
+                if (idx >= 0) {
+                    const val = nonEmpty.slice(idx + 1).find(x => !/^[:：\-]+$/.test(x));
+                    if (val) docFileName = val;
+                }
+            }
+            if (!poNumber && /\bPO\b/.test(fullRowText)) {
+                const nonEmpty = row.map(x => String(x || '').trim()).filter(Boolean);
+                const idx = nonEmpty.findIndex(x => /^PO\b/i.test(x));
+                if (idx >= 0) {
+                    const val = nonEmpty.slice(idx + 1).find(x => !/^[:：\-_(\)]+$/.test(x));
+                    if (val) poNumber = val;
+                }
+            }
+
+            // 7. Detect Dibuat Oleh
             if (fullRowText.toUpperCase().includes('NINING') || fullRowText.toUpperCase().includes('DIBUAT OLEH')) {
                 for (let c = 0; c < row.length; c++) {
                     const cell = String(row[c] || '').trim();
@@ -359,7 +411,9 @@
         }
 
         const clientNameFinal = customer || 'Customer / Klien';
-        const addressFinal = storeDestination || '';
+        const addressFinal = storeDestination || customerAddress || '';
+        const wppKeyNorm = (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const wppKeyFinal = wppKeyNorm.startsWith('WPP') && wppKeyNorm.length >= 6 ? wppKeyNorm : '';
         const reg = detectRegion(addressFinal, clientNameFinal);
         const itemQuantities = items.map(it => parseFloat(it.qty));
         const itemQuantityTotal = itemQuantities.length && itemQuantities.every(Number.isFinite)
@@ -387,6 +441,11 @@
             qty: String(totalQtyNum).includes('Pcs') ? totalQtyNum : `${totalQtyNum} Pcs`,
             itemsSummary: itemsSummary,
             items: items.length > 0 ? items : [{ nama: 'Barang Cetakan', qty: '1 Pcs' }],
+            invoice: invNumber || '',
+            wppKey: wppKeyFinal,
+            spkNumber: invNumber || '',
+            fileName: docFileName || '',
+            poNumber: poNumber || '',
             sourceQuantityTotal: Number.isFinite(sourceQuantityTotal) ? sourceQuantityTotal : null,
             itemQuantityTotal,
             quantityWarning,
@@ -1107,6 +1166,8 @@
                     originBranch: isCikokol ? 'cikokol' : 'pusat',
                     deadline: '17:00 WIB',
                     spkNumber: invNumber || `SPK-${shortCode}`,
+                    invoice: invNumber || '',
+                    wppKey: (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith('WPP') ? (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '',
                     dateFolder: defaultDateFolder,
                     machine: 'Digital Print',
                     items: items,
@@ -1261,6 +1322,8 @@
                     originBranch: isCikokol ? 'cikokol' : 'pusat',
                     deadline: '17:00 WIB',
                     spkNumber: invNumber || `SPK-${shortCode}`,
+                    invoice: invNumber || '',
+                    wppKey: (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith('WPP') ? (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '',
                     dateFolder: defaultDateFolder,
                     machine: 'Digital Print',
                     items: items,
@@ -1348,6 +1411,8 @@
                         originBranch: isCikokol ? 'cikokol' : 'pusat',
                         deadline: '17:00 WIB',
                         spkNumber: invNumber || `SPK-${shortCode}`,
+                    invoice: invNumber || '',
+                    wppKey: (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith('WPP') ? (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '',
                         dateFolder: defaultDateFolder,
                         machine: 'Digital Print',
                         items: items,
@@ -1427,6 +1492,8 @@
                         originBranch: isCikokol ? 'cikokol' : 'pusat',
                         deadline: '17:00 WIB',
                         spkNumber: invNumber || `SPK-${shortCode}`,
+                    invoice: invNumber || '',
+                    wppKey: (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith('WPP') ? (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '',
                         dateFolder: defaultDateFolder,
                         machine: 'Digital Print',
                         items: items,
@@ -1526,6 +1593,8 @@
                             originBranch: isCikokol ? 'cikokol' : 'pusat',
                             deadline: '17:00 WIB',
                             spkNumber: invNumber || `SPK-${shortCode}`,
+                    invoice: invNumber || '',
+                    wppKey: (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith('WPP') ? (invNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '',
                             dateFolder: defaultDateFolder,
                             machine: 'Digital Print',
                             sourceFile: file.name,
@@ -1605,14 +1674,26 @@
     // Only the local sandbox skips duplicate SJ numbers. Keep the first new SJ in each upload.
     function classifyLocalImportRows(rows, existing) {
         const numberKey = row => String(row.noSJ || row.sjNumber || '').trim().toUpperCase();
-        const storedNumbers = new Set(existing.map(numberKey).filter(Boolean));
+        const storedByNum = new Map();
+        for (const ex of existing || []) {
+            const k = numberKey(ex);
+            if (k && !storedByNum.has(k)) storedByNum.set(k, ex);
+        }
         const seen = new Set();
         return rows.map(row => {
             const key = numberKey(row);
-            const localDuplicateReason = storedNumbers.has(key) ? 'Sudah pernah diimpor' :
+            const prev = storedByNum.get(key);
+            // In local sandbox, allow re-importing an SJ if the old stored copy lacked wppKey/invoice and the new file has it
+            const canEnrichLocal = Boolean(
+                window.WTRACK_LOCAL_SANDBOX &&
+                prev &&
+                !prev.wppKey &&
+                (row.wppKey || row.invoice)
+            );
+            const localDuplicateReason = (prev && !canEnrichLocal) ? 'Sudah pernah diimpor' :
                 (key && seen.has(key) ? 'Duplikat dalam unggahan ini' : '');
             if (key) seen.add(key);
-            return {...row, localDuplicateReason};
+            return {...row, localDuplicateReason, _replaceLocalNoSJ: canEnrichLocal ? key : ''};
         });
     }
 
@@ -1938,11 +2019,21 @@
 
             const qrPayload = `WTRACK|SJ|${tripId}|${item.sjNumber}|${item.shortCode}`;
 
+            const rawWppSource = item.wppKey || item.invoice || item.spkNumber || '';
+            const normWpp = String(rawWppSource).toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const finalWppKey = normWpp.startsWith('WPP') && normWpp.length >= 6 ? normWpp : '';
+            const finalInvoice = item.invoice || (finalWppKey ? rawWppSource : '');
+
             const tripDoc = {
                 id: tripId,
                 tripId: tripId,
                 noSJ: item.sjNumber,
                 sjNumber: item.sjNumber,
+                invoice: finalInvoice,
+                wppKey: finalWppKey,
+                spkNumber: item.spkNumber || finalInvoice || '',
+                fileName: item.fileName || '',
+                poNumber: item.poNumber || '',
                 adminSJ: finalAdminSJ,
                 readyStatus: item.readyStatus || 'ready',
                 uniqueCode: item.shortCode,
@@ -1981,6 +2072,10 @@
                     deliveryId: `DELIVERY_${tripId}_1`,
                     sjNumber: item.sjNumber,
                     noSJ: item.sjNumber,
+                    invoice: finalInvoice,
+                    wppKey: finalWppKey,
+                    spkNumber: item.spkNumber || finalInvoice || '',
+                    fileName: item.fileName || '',
                     adminSJ: finalAdminSJ,
                     sourceDocumentDate: item.sourceDocumentDate || '',
                     sourceDocumentDateTime: item.sourceDocumentDateTime || item.inputSJDate || item.sourceDocumentDate || '',
@@ -2109,8 +2204,15 @@
             try {
                 const rawStored = localStorage.getItem('wtrack_local_trips');
                 let storedTrips = rawStored ? JSON.parse(rawStored) : [];
+                const replaceNoSJs = new Set(
+                    tripsToSave.map(t => String(t._replaceLocalNoSJ || '').trim().toUpperCase()).filter(Boolean)
+                );
+                if (replaceNoSJs.size > 0) {
+                    storedTrips = storedTrips.filter(t => !replaceNoSJs.has(String(t.noSJ || t.sjNumber || '').trim().toUpperCase()));
+                }
                 const storedIds = new Set(storedTrips.map(t => t.id));
                 for (const trip of tripsToSave) {
+                    delete trip._replaceLocalNoSJ;
                     if (!storedIds.has(trip.id)) {
                         storedTrips.unshift(trip);
                         storedIds.add(trip.id);
@@ -2131,6 +2233,7 @@
                 window.MaterialUsage?.capture(tripsToSave);
                 window.syncAllCurrentTrips?.(JSON.parse(localStorage.getItem('wtrack_local_trips') || '[]').filter(t => t.courierId || t.pickupStatus === 'collected'));
             }
+            window.WtrackProduction?.syncSjLinks?.(tripsToSave);
 
             // Gabungkan ke window.allCurrentTrips / allPoolTrips / mockDatabase
             // memakai Set agar impor ribuan SJ tidak menjadi O(n x m).
@@ -2358,7 +2461,7 @@
             } catch (err) {
                 console.warn(`Gagal membaca file "${f.name}":`, err);
                 failCount++;
-                failedFiles.push(f.name);
+                failedFiles.push(`${f.name} (${err?.message || 'error'})`);
             }
             await yieldToUI();
         }
@@ -2612,8 +2715,11 @@
         }
     }
 
-    // Buka Modal Import SPK
+    // Buka Modal Import SPK (Selalu mulai dengan tampilan clean saat buka baru)
     function openSPKImportModal() {
+        if (window.spkManager && typeof window.spkManager.resetSPKImportPreview === 'function') {
+            window.spkManager.resetSPKImportPreview();
+        }
         const modalEl = document.getElementById('modal-spk-import-preview');
         if (modalEl && typeof bootstrap !== 'undefined') {
             const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);

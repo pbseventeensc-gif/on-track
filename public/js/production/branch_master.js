@@ -350,13 +350,15 @@
                             <span class="status-indicator"></span> ${statusText}
                         </span>
                     </td>
-                    <td class="text-end" style="width: 80px;">
-                        <button type="button" class="btn btn-sm btn-light border py-0.5 px-2 text-primary aerotrack-input me-1" style="height:28px; font-size:11.5px;" onclick="window.BranchMaster.edit('${row.id}')" title="Edit Data Cabang">
-                            <i class="bi bi-pencil"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-light border py-0.5 px-1.5 text-danger aerotrack-input" style="height:28px; font-size:11.5px;" onclick="window.BranchMaster.deleteBranch('${row.id}')" title="Hapus Cabang">
-                            <i class="bi bi-trash"></i>
-                        </button>
+                    <td class="text-end" style="width: 90px;">
+                        <div class="mm-row-actions justify-content-end">
+                            <button type="button" class="mm-icon-button" onclick="window.BranchMaster.edit('${row.id}')" title="Edit Data Cabang" aria-label="Edit ${esc(row.name)}">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button type="button" class="mm-icon-button mm-disable" onclick="window.BranchMaster.deleteBranch('${row.id}')" title="Hapus Cabang" aria-label="Hapus ${esc(row.name)}">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
                     </td>
                 </tr>
             `;
@@ -471,7 +473,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label extra-small fw-semibold mb-1">Status</label>
-                                <select id="br-status" class="form-select form-select-sm" data-no-custom-dropdown="true">
+                                <select id="br-status" class="form-select form-select-sm">
                                     <option value="active">Aktif</option>
                                     <option value="inactive">Nonaktif</option>
                                 </select>

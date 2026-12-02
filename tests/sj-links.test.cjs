@@ -149,3 +149,32 @@ test('automatic matches are audited separately from manual selections',async()=>
  assert.equal(fixture.audits[0].source,'admin-auto-link');
  assert.equal(fixture.rows.manual.destinations[0].sjLinks.find(l=>l.noSJ==='SJ-1').sjMatchRule,'automatic-store-match');
 });
+
+test('opening manual link auto-selects and auto-filters destinations by SJ content including items and customer brand',async()=>{
+ const fixture=manualFixture(false),api=fixture.window.SJManualLink;
+ fixture.window.allCurrentTrips=[{
+  id:'trip-agung',
+  date:'2026-11-18T01:00:00Z',
+  courierName:'Agung',
+  destinations:[
+   {deliveryId:'stop-1',locationName:'Akrilik SEFCO PUTRA MANDIRI',address:'Jl. Kebon Raya No.97, Jakarta Barat',status:'pending'},
+   {deliveryId:'stop-2',locationName:'Jl. Abdul Majid Raya No.26',address:'Jl. Abdul Majid Raya No.26, Cipete Sel., Jakarta Selatan',status:'pending'},
+   {deliveryId:'stop-3',locationName:'LAVALEN Beauty Center Pondok Indah Mall 2 Jakarta',address:'Pd. Indah Mall 2 Lt 1, Jakarta Selatan',status:'pending'}
+  ]
+ }];
+ const sjTsuka={
+  id:'pool-tsuka',
+  noSJ:'SJ-1126-03416',
+  customer:'PT SELERA KREASI BANGSA',
+  storeDestination:'',
+  address:'',
+  items:[{nama:'IMPRABOARD 5MM STICKER VYNIL LAMINATING GLOSSY - SIGNAGE TSUKA KOPI',qty:'1'}],
+  status:'pool'
+ };
+ fixture.window.allPoolTrips=[sjTsuka];
+ fixture.window.UnifiedPoolUI={getSelectedTrips:()=>[sjTsuka]};
+ await api.openBulkFromSelection();
+ api.setDate('2026-11-18');
+ assert.equal(api.state.pairs.get('pool-tsuka'),'trip-agung::stop-2');
+ assert.deepEqual([...api.state.matchedTargetIds],['trip-agung::stop-2']);
+});

@@ -5,7 +5,10 @@
   const sessionToken = document.currentScript?.dataset.sessionToken || '';
   let sharedVersion = null;
   let sharedTrips = [];
-  if (!shared && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) throw new Error('Local sandbox requires loopback.');
+  const isAllowedLocalHost =
+    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ||
+    /\.devtunnels\.ms$/i.test(location.hostname);
+  if (!shared && !isAllowedLocalHost) throw new Error('Local sandbox requires loopback.');
   // A separate namespace prevents production/demo caches from entering this preview.
   const browserStorage = window.localStorage;
   const prefix = 'wtrack_sandbox_v1:';
@@ -63,10 +66,20 @@
       });
     } catch { throw new Error('Server uji LAN tidak terhubung. Tindakan belum dikonfirmasi tersimpan; periksa koneksi dan muat ulang.'); }
     if (response.status === 204) return null;
-    const state = await response.json();
+    const rawText = await response.text();
+    let state = null;
+    try {
+      state = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      const err = new Error('Sesi sandbox lokal diperbarui. Muat ulang halaman.');
+      err.staleSandbox = true;
+      throw err;
+    }
     if (!response.ok) {
-      if (response.status === 409) applySharedState(state);
-      throw new Error(state.error || 'Gagal menyimpan data ke server uji LAN.');
+      if (response.status === 409 && state) applySharedState(state);
+      const err = new Error((state && state.error) || 'Gagal menyimpan data ke server uji LAN.');
+      if (response.status === 403 || response.status === 404) err.staleSandbox = true;
+      throw err;
     }
     return state;
   };
@@ -81,12 +94,18 @@
       try {
         applySharedState(await stateRequest('GET'));
       } catch (error) {
-        const message = document.createElement('div'); message.textContent = error.message;
-        message.style.cssText = 'position:fixed;inset:0;z-index:999999;padding:40px;background:#fef3c7;color:#78350f';
-        document.body.append(message); return;
+        if (error && error.staleSandbox && !sessionStorage.getItem('wtrack_sandbox_reloaded')) {
+          sessionStorage.setItem('wtrack_sandbox_reloaded', '1');
+          location.reload();
+          return;
+        }
+        console.warn('[LocalSandbox] Shared LAN state tidak aktif, fallback ke penyimpanan browser lokal:', error?.message);
+      }
+      if (sharedVersion !== null) {
+        sessionStorage.removeItem('wtrack_sandbox_reloaded');
       }
       let polling = false;
-      setInterval(async () => {
+      if (sharedVersion !== null) setInterval(async () => {
         if (polling) return;
         polling = true;
         try {

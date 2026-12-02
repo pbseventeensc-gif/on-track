@@ -58,12 +58,13 @@
     box-shadow: 0 1px 4px rgba(255, 71, 29, 0.35);
 }
 .material-master .mm-tab:hover:not(.is-active) { background:#f9fafb; color:#344054; }
-.material-master .mm-search { display:flex; align-items:center; gap:8px; width:280px; max-width:100%; border:1px solid #d0d5dd; border-radius:8px; padding:6px 10px; margin:0; color:#667085; background:#ffffff; box-shadow:0 1px 2px rgba(16,24,40,0.05); }
-.material-master .mm-search svg, .material-master .mm-search i { width:15px; height:15px; font-size:13px; color:#667085; flex-shrink:0; }
+.material-master .mm-search { display:flex; align-items:center; gap:7px; width:195px; max-width:100%; border:1px solid #e5e7eb; border-radius:8px; padding:5px 10px; margin:0; color:#6b7280; background:#f9fafb; transition:width 0.18s cubic-bezier(0.22,1,0.36,1), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+.material-master .mm-search svg, .material-master .mm-search i { width:14px; height:14px; font-size:13px; color:#9ca3af; flex-shrink:0; transition:color 0.15s ease; }
 .material-master .mm-button svg, .material-master .mm-button i { width:15px; height:15px; font-size:13px; }
 .material-master .mm-icon-button svg, .material-master .mm-icon-button i { width:15px; height:15px; font-size:13px; }
-.material-master .mm-search input { border:0; outline:0; background:transparent; color:#101828; width:100%; font-size:12px; min-width:0; padding:0; line-height:20px; }
-.material-master .mm-search:focus-within { border-color:#84caff; box-shadow:0 0 0 3px rgba(132,202,255,0.25); }
+.material-master .mm-search input { border:0; outline:0; background:transparent; color:#111827; width:100%; font-size:12.5px; min-width:0; padding:0; line-height:20px; }
+.material-master .mm-search:focus-within { width:240px; background:#ffffff; border-color:#d1d5db; box-shadow:0 1px 3px rgba(16,24,40,0.06); }
+.material-master .mm-search:focus-within svg, .material-master .mm-search:focus-within i { color:#374151; }
 .material-master .mm-table-scroll { overflow-x:auto; }
 .material-master .mm-table { width:100%; min-width:800px; table-layout:fixed; border-collapse:collapse; font-size:13px; }
 .material-master .mm-table th { color:#667085; background:#f9fafb; font-size:11px; font-weight:500 !important; letter-spacing:0.04em; text-transform:uppercase; padding:10px 14px; border-bottom:1px solid #eaecf0; white-space:nowrap; }
@@ -81,14 +82,15 @@
 .material-master .mm-status>span { width:5px; height:5px; border-radius:50%; background:#12b76a; }
 .material-master .mm-status.is-inactive { color:#344054; background:#f2f4f7; border-color:#eaecf0; }
 .material-master .mm-status.is-inactive>span { background:#667085; }
-.material-master .mm-row-actions { display:flex; justify-content:flex-end; gap:4px; }
+.mm-row-actions, .material-master .mm-row-actions { display:flex; justify-content:flex-end; gap:4px; }
 .material-master .mm-actions-heading { text-align:right; }
-.material-master .mm-icon-button { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:4px; border:1px solid #d0d5dd; border-radius:6px; background:#ffffff; color:#667085; cursor:pointer; transition:all .15s ease; box-shadow:0 1px 2px rgba(16,24,40,0.05); }
-.material-master .mm-icon-button svg, .material-master .mm-icon-button i { font-size:13px; }
-.material-master .mm-icon-button:hover { background:#f9fafb; color:#101828; border-color:#d0d5dd; }
-.material-master .mm-icon-button.mm-disable:hover { background:#fef3f2; color:#b42318; border-color:#fee4e2; }
-.material-master .mm-icon-button.mm-enable:hover { background:#ecfdf3; color:#027a48; border-color:#abefc6; }
-.material-master .mm-icon-button:disabled { opacity:.4; cursor:default; }
+.mm-icon-button, .material-master .mm-icon-button { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:4px; border:none; border-radius:6px; background:transparent; color:#475467; cursor:pointer; transition:color .15s ease, transform .12s ease; box-shadow:none; }
+.mm-icon-button svg, .mm-icon-button i, .material-master .mm-icon-button svg, .material-master .mm-icon-button i { width:15px; height:15px; font-size:13px; }
+.mm-icon-button:hover, .material-master .mm-icon-button:hover { background:transparent; color:#16a34a !important; }
+.mm-icon-button:active, .material-master .mm-icon-button:active { transform:scale(0.92); }
+.mm-icon-button.mm-disable:hover, .material-master .mm-icon-button.mm-disable:hover { background:transparent; color:#16a34a !important; }
+.mm-icon-button.mm-enable:hover, .material-master .mm-icon-button.mm-enable:hover { background:transparent; color:#16a34a !important; }
+.mm-icon-button:disabled, .material-master .mm-icon-button:disabled { opacity:.4; cursor:default; }
 .material-master button:focus-visible { outline:2px solid #84caff; outline-offset:2px; }
 .material-master .mm-footer { display:flex; justify-content:space-between; align-items:center; gap:12px; border-top:1px solid #eaecf0; padding:10px 16px; font-size:11px; color:#667085; }
 .material-master .mm-pagination { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; }
@@ -203,3 +205,104 @@
 .customer-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
 .customer-master .customer-set-admin { color:#175cd3; }
 @media(max-width:767px) { .customer-master .mm-heading-actions { flex-wrap:wrap; } }
+
+.warehouse-master .mm-table-scroll {
+    max-height: calc(100vh - 285px);
+    min-height: 320px;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+.warehouse-master .mm-table {
+    min-width: 980px;
+    table-layout: auto;
+}
+.warehouse-master .mm-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f9fafb;
+    box-shadow: 0 1px 0 #eaecf0;
+}
+.warehouse-master .mm-name {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    line-height: 1.35;
+}
+.warehouse-master .mm-sku {
+    white-space: nowrap;
+    display: inline-block;
+}
+.warehouse-master .mm-supplier {
+    white-space: normal;
+    line-height: 1.35;
+    font-size: 12.5px;
+    color: #344054;
+    font-weight: 500;
+}
+@keyframes mmLiquidCheckPop {
+    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(204, 97, 0, 0.35); }
+    35% { transform: scale(0.82, 1.16); box-shadow: 0 0 0 5px rgba(204, 97, 0, 0.14); }
+    65% { transform: scale(1.12, 0.9); box-shadow: 0 0 0 7px rgba(204, 97, 0, 0); }
+    100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(204, 97, 0, 0); }
+}
+.material-master input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    padding: 0;
+    margin: 0;
+    border-radius: 50% !important;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff !important;
+    background-image: none !important;
+    cursor: pointer;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    vertical-align: middle;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.material-master input[type="checkbox"]::before {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    background: #cc6100;
+    transform: scale(0);
+    transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.material-master input[type="checkbox"]::after {
+    content: "";
+    position: relative;
+    z-index: 1;
+    width: 4.5px;
+    height: 8px;
+    margin-top: -1.5px;
+    border-right: 1.8px solid #ffffff;
+    border-bottom: 1.8px solid #ffffff;
+    transform: rotate(45deg) scale(0);
+    opacity: 0;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) 0.06s, opacity 0.12s ease 0.06s;
+}
+.material-master input[type="checkbox"]:hover:not(:disabled) {
+    border-color: #cc6100;
+    box-shadow: 0 0 0 3px rgba(204, 97, 0, 0.12);
+}
+.material-master input[type="checkbox"]:checked {
+    border-color: #cc6100;
+    animation: mmLiquidCheckPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.material-master input[type="checkbox"]:checked::before {
+    transform: scale(1);
+}
+.material-master input[type="checkbox"]:checked::after {
+    transform: rotate(45deg) scale(1);
+    opacity: 1;
+}
+.material-master input[type="checkbox"]:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}

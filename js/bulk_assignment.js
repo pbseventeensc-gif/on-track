@@ -101,8 +101,11 @@
                 const target = normalizeCourierIdentity(targetUid, '');
                 if (trip.courierId === targetUid || (source.canonicalId && source.canonicalId === target.canonicalId)) return;
                 const timestamp = firebase.firestore.Timestamp.now();
+                const targetDisplayName = target.displayName || (typeof getCourierDisplayName === 'function' ? getCourierDisplayName(targetUid) : '');
                 const assignment = {
-                    courierId: targetUid, vehicleType,
+                    courierId: targetUid,
+                    ...(targetDisplayName ? { courierName: targetDisplayName, driver: targetDisplayName, carrier: targetDisplayName } : {}),
+                    vehicleType,
                     status: !trip.status || trip.status === 'pool' ? 'in_progress' : trip.status,
                     previousCourierId: trip.courierId || '', switchedAt: timestamp,
                     switchedReason: reason || 'Switch penugasan terpilih oleh admin', acceptedTime: timestamp

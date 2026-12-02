@@ -9,6 +9,134 @@
 
     let spkOrdersList = [];
     let currentSpkBranchFilter = 'all'; // 'all' | 'pusat' | 'cikokol'
+    const expandedSpkNumbers = new Set();
+
+    function escapeHtmlAttr(val) {
+        return String(val ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    const ID_LOWER_WORDS = new Set(['dan', 'di', 'ke', 'dari', 'yang', 'untuk', 'atau', 'pada', 'dengan', 'dalam', 'oleh', 'per', 'serta', 'bagi', 'tentang', 'x', 's/d']);
+    const KEEP_UPPER_WORDS = new Set(['SPK', 'SJ', 'WPP', 'PO', 'UV', 'PVC', 'PP', 'PE', 'PET', 'HVS', 'MDF', 'ACP', 'LED', 'DTG', 'DTF', 'HP', 'CNC', 'FF', 'QC', 'PT', 'CV', 'DM', 'POP', 'POSM']);
+    const KEEP_LOWER_UNITS = new Set(['gr', 'gsm', 'mm', 'cm', 'm']);
+    function toIndonesianTitleCase(text) {
+        const str = String(text ?? '').trim();
+        if (!str || str === '-') return str;
+        let wordIndex = 0;
+        return str.replace(/[^\s_]+/g, (word) => {
+            const isFirst = wordIndex++ === 0;
+            const clean = word.replace(/[^A-Za-z0-9-]/g, '');
+            const upper = clean.toUpperCase();
+            if (KEEP_UPPER_WORDS.has(upper)) return word.toUpperCase();
+            if (KEEP_LOWER_UNITS.has(clean.toLowerCase())) return word.toLowerCase();
+            // Jika mengandung angka dan huruf dipisah tanda hubung (misal CONTOH-EXCEL-001), rapikan tiap bagian
+            if (word.includes('-')) {
+                return word.split('-').map((seg, sIdx) => {
+                    const segUpper = seg.toUpperCase();
+                    if (KEEP_UPPER_WORDS.has(segUpper)) return segUpper;
+                    if (/^\d+$/.test(seg)) return seg;
+                    if (/\d/.test(seg)) return seg;
+                    const segLower = seg.toLowerCase();
+                    if ((isFirst && sIdx === 0) || !ID_LOWER_WORDS.has(segLower)) {
+                        return segLower.replace(/[a-z]/, (ch) => ch.toUpperCase());
+                    }
+                    return segLower;
+                }).join('-');
+            }
+            if (/\d/.test(word)) return word;
+            const lower = word.toLowerCase();
+            if (!isFirst && ID_LOWER_WORDS.has(clean.toLowerCase())) return lower;
+            return lower.replace(/[a-z]/, (ch) => ch.toUpperCase());
+        });
+    }
+
+    function formatSpkNumber(val) {
+        let str = String(val ?? '').trim();
+        if (!str || str === '-') return '-';
+        if (/^SPK\s*[:\-_/]?\s*/i.test(str)) {
+            str = 'SPK-' + str.replace(/^SPK\s*[:\-_/]?\s*/i, '');
+        } else if (/^\d{3,4}[-_]\d{3,}/.test(str)) {
+            // Misal di Excel hanya tertulis "1126-03344" -> jadikan komplit "SPK-1126-03344"
+            str = 'SPK-' + str;
+        }
+        return toIndonesianTitleCase(str);
+    }
+
+    function formatDeadlineDisplay(val, fallback = '-') {
+        if (!val || val === '-' || val === 'undefined' || val === 'null') return fallback;
+        if (val instanceof Date && !isNaN(val.getTime())) {
+            const day = String(val.getDate()).padStart(2, '0');
+            const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            return `${day} ${monthNames[val.getMonth()]} ${val.getFullYear()}`;
+        }
+        let s = String(val).trim();
+        if (!s) return fallback;
+
+        // Excel serial number (misal 45615)
+        if (/^\d{5}$/.test(s)) {
+            const num = parseInt(s, 10);
+            if (num > 30000 && num < 60000) {
+                const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+                if (!isNaN(d.getTime())) {
+                    const day = String(d.getDate()).padStart(2, '0');
+                    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                    return `${day} ${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+                }
+            }
+        }
+
+        // Format tanggal ISO YYYY-MM-DD
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+            const parts = s.split('T')[0].split('-');
+            const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            const mIdx = parseInt(parts[1], 10) - 1;
+            const day = parts[2];
+            const year = parts[0];
+            const timePart = s.includes('T') ? ' ' + s.split('T')[1].slice(0, 5) : '';
+            return `${day} ${monthNames[mIdx] || parts[1]} ${year}${timePart}`;
+        }
+
+        return s;
+    }
+
+    function toggleSPKExpand(spkNumber) {
+        const key = String(spkNumber || '').trim();
+        if (!key) return;
+        if (expandedSpkNumbers.has(key)) {
+            expandedSpkNumbers.delete(key);
+        } else {
+            expandedSpkNumbers.clear();
+            expandedSpkNumbers.add(key);
+        }
+        renderSPKView();
+    }
+
+    function groupSpkOrders(list) {
+        const map = new Map();
+        (list || []).forEach(item => {
+            const rawKey = String(item.spkNumber || item.spkId || item.id || '-').trim();
+            const key = formatSpkNumber(rawKey);
+            if (!map.has(key)) {
+                map.set(key, {
+                    spkNumber: key,
+                    primaryId: item.spkId || item.id || key,
+                    invoice: item.invoice || item.invoiceNumber || '-',
+                    clientName: item.clientName || item.customer || 'Wellen DM',
+                    productionBranch: item.productionBranch || item.branch || 'DM 2',
+                    deadlineAt: formatDeadlineDisplay(item.deadlineAt || item.deadline, '17:00 WIB'),
+                    jobReceivedAt: item.jobReceivedAt || '',
+                    items: []
+                });
+            } else {
+                const existing = map.get(key);
+                const candidateInvoice = String(item.invoice || item.invoiceNumber || '').trim();
+                if ((!existing.invoice || existing.invoice === '-') && candidateInvoice && candidateInvoice !== '-') {
+                    existing.invoice = candidateInvoice;
+                }
+            }
+            map.get(key).items.push(item);
+        });
+        return Array.from(map.values());
+    }
 
     const MESIN_LIST = [
         { id: "swissq", name: "SwissQPrint Impala 5", img: "/assets/mesin/SwissQPrint-Impala-5.webp" },
@@ -28,32 +156,34 @@
     let isSpkInitialized = false;
 
     // Inisialisasi data SPK dari LocalStorage atau demo pertama kali
-    function initSpkData() {
-        if (isSpkInitialized) return;
+    function initSpkData(force = false) {
+        if (isSpkInitialized && !force) return;
         isSpkInitialized = true;
 
-        const stored = localStorage.getItem(SPK_STORAGE_KEY);
-        if (stored !== null) {
-            try {
-                const parsed = JSON.parse(stored);
-                if (Array.isArray(parsed)) {
-                    // Otomatis bersihkan 3 SPK demo/mock bawaan agar tidak muncul lagi
-                    spkOrdersList = parsed.filter(item => {
-                        const idStr = String(item.spkId || item.id || '');
-                        const numStr = String(item.spkNumber || '');
-                        return !idStr.startsWith('SPK_20261103') && !numStr.includes('SPK/XI/2026/010');
-                    });
-                    saveSpkData();
-                    return;
+        if (typeof localStorage !== 'undefined') {
+            const stored = localStorage.getItem(SPK_STORAGE_KEY);
+            if (stored !== null) {
+                try {
+                    const parsed = JSON.parse(stored);
+                    if (Array.isArray(parsed)) {
+                        // Otomatis bersihkan 3 SPK demo/mock bawaan agar tidak muncul lagi
+                        spkOrdersList = parsed.filter(item => {
+                            const idStr = String(item.spkId || item.id || '');
+                            const numStr = String(item.spkNumber || '');
+                            return !idStr.startsWith('SPK_20261103') && !numStr.includes('SPK/XI/2026/010');
+                        });
+                        return;
+                    }
+                } catch (e) {
+                    console.warn("Gagal membaca cache SPK lokal:", e);
                 }
-            } catch (e) {
-                console.warn("Gagal membaca cache SPK lokal:", e);
             }
         }
 
         // Default kosong, tidak ada mock data SPK otomatis
-        spkOrdersList = [];
-        saveSpkData();
+        if (!spkOrdersList || spkOrdersList.length === 0) {
+            spkOrdersList = [];
+        }
     }
 
     // Simpan antrian SPK ke browser LocalStorage
@@ -68,7 +198,8 @@
 
     // Render Tampilan SPK View
     function renderSPKView() {
-        initSpkData();
+        initSpkData(true);
+        initModalCleanListeners();
 
         const viewContainer = document.getElementById('view-spk');
         if (!viewContainer) return;
@@ -181,18 +312,20 @@
                                         <input type="checkbox" class="form-check-input" id="check-all-main-spk" onchange="window.spkManager.toggleAllMainSPK(this.checked)">
                                     </th>
                                     <th style="width: 44px;" class="text-center">No</th>
-                                    <th style="width: 140px;">No. SPK & Cabang</th>
-                                    <th style="min-width: 180px;">Customer / Klien</th>
-                                    <th style="min-width: 220px;">Nama Barang & Size</th>
-                                    <th style="width: 130px;">Qty & Mesin</th>
-                                    <th style="width: 150px;">Status</th>
-                                    <th style="width: 110px;" class="text-center">Aksi</th>
+                                    <th style="width: 180px; min-width: 175px;">Nomor SPK & Cabang</th>
+                                    <th style="width: 145px;">Invoice</th>
+                                    <th style="min-width: 170px;">Customer / Klien</th>
+                                    <th style="min-width: 200px;">Nama Barang & Size</th>
+                                    <th style="width: 90px;">Qty</th>
+                                    <th style="width: 135px;">Dateline</th>
+                                    <th style="width: 145px;">Status</th>
+                                    <th style="width: 105px;" class="text-center">Aksi</th>
                                     <th style="width: 44px;" class="text-center"><i class="bi bi-printer text-muted" title="Cetak Lembar Kerja"></i></th>
                                     <th style="width: 44px;" class="text-center"><i class="bi bi-trash text-muted"></i></th>
                                 </tr>
                             </thead>
                             <tbody id="spk-table-body">
-                                <tr><td colspan="10" class="text-center py-5 text-muted">Memuat data SPK...</td></tr>
+                                <tr><td colspan="12" class="text-center py-5 text-muted">Memuat data SPK...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -203,17 +336,19 @@
         const tbody = document.getElementById('spk-table-body');
         if (!tbody) return;
 
-        const filtered = spkOrdersList.filter(item => {
+        const allGroups = groupSpkOrders(spkOrdersList);
+        const filteredGroups = allGroups.filter(grp => {
             if (currentSpkBranchFilter === 'all') return true;
-            return normalizeBranch(item.productionBranch || item.branch) === normalizeBranch(currentSpkBranchFilter);
+            const targetNorm = normalizeBranch(currentSpkBranchFilter);
+            return grp.items.some(it => normalizeBranch(it.productionBranch || it.branch) === targetNorm);
         });
 
-        // Update Counter
-        const countTotal = spkOrdersList.length;
-        const countDm1 = spkOrdersList.filter(s => normalizeBranch(s.productionBranch || s.branch) === 'DM 1').length;
-        const countDm2 = spkOrdersList.filter(s => normalizeBranch(s.productionBranch || s.branch) === 'DM 2').length;
-        const countDm3 = spkOrdersList.filter(s => normalizeBranch(s.productionBranch || s.branch) === 'DM 3').length;
-        const countCikokol = spkOrdersList.filter(s => normalizeBranch(s.productionBranch || s.branch) === 'Cikokol').length;
+        // Update Counter (berdasarkan Nomor SPK unik)
+        const countTotal = allGroups.length;
+        const countDm1 = allGroups.filter(g => g.items.some(s => normalizeBranch(s.productionBranch || s.branch) === 'DM 1')).length;
+        const countDm2 = allGroups.filter(g => g.items.some(s => normalizeBranch(s.productionBranch || s.branch) === 'DM 2')).length;
+        const countDm3 = allGroups.filter(g => g.items.some(s => normalizeBranch(s.productionBranch || s.branch) === 'DM 3')).length;
+        const countCikokol = allGroups.filter(g => g.items.some(s => normalizeBranch(s.productionBranch || s.branch) === 'Cikokol')).length;
 
         const countTotalEl = document.getElementById('spk-stat-total');
         const countDm1El = document.getElementById('spk-stat-dm1');
@@ -242,8 +377,8 @@
             }
         });
 
-        if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="10" class="text-center py-5 text-muted">
+        if (filteredGroups.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="12" class="text-center py-5 text-muted">
                 <i class="bi bi-printer fs-2 d-block mb-2 text-muted"></i>
                 Tidak ada data SPK untuk filter cabang ini.<br>
                 <button class="btn btn-primary btn-sm mt-3 fw-bold" onclick="openSPKImportModal()">
@@ -253,77 +388,159 @@
             return;
         }
 
-        tbody.innerHTML = filtered.map((item, idx) => {
-            let statusBadge = '<span class="aerotrack-badge">Antri Cetak</span>';
-            if (item.productionStatus === 'printing') statusBadge = '<span class="aerotrack-badge badge-primary"><i class="bi bi-printer-fill me-1"></i>Cetak</span>';
-            else if (item.productionStatus === 'finishing') statusBadge = '<span class="aerotrack-badge badge-purple"><i class="bi bi-scissors me-1"></i>Finishing</span>';
-            else if (item.productionStatus === 'packing') statusBadge = '<span class="aerotrack-badge badge-warning"><i class="bi bi-box-seam me-1"></i>Packing Selesai</span>';
-            else if (item.productionStatus === 'completed') statusBadge = '<span class="aerotrack-badge badge-success"><i class="bi bi-check2-circle me-1"></i>Siap Kirim</span>';
+        tbody.innerHTML = filteredGroups.map((grp, idx) => {
+            const firstItem = grp.items[0] || {};
+            const spkNum = grp.spkNumber;
+            const isExpanded = expandedSpkNumbers.has(spkNum);
+            const safeSpkNum = spkNum.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safePrimaryId = String(firstItem.spkId || firstItem.id || spkNum).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-            const bNorm = normalizeBranch(item.productionBranch || item.branch);
-            let branchBadge = `<span class="aerotrack-badge badge-primary">${bNorm}</span>`;
-            if (bNorm === 'DM 3') branchBadge = `<span class="aerotrack-badge badge-purple">DM 3</span>`;
-            else if (bNorm === 'Cikokol') branchBadge = `<span class="aerotrack-badge badge-warning">CIKOKOL</span>`;
+            const bNorm = normalizeBranch(firstItem.productionBranch || firstItem.branch);
+            let branchBadge = `<span class="aerotrack-badge badge-primary" style="font-weight: 400 !important;">${bNorm}</span>`;
+            if (bNorm === 'DM 3') branchBadge = `<span class="aerotrack-badge badge-purple" style="font-weight: 400 !important;">DM 3</span>`;
+            else if (bNorm === 'Cikokol') branchBadge = `<span class="aerotrack-badge badge-warning" style="font-weight: 400 !important;">Cikokol</span>`;
 
-            const partBadge = item.isSplit
-                ? `<span class="badge bg-secondary-subtle border text-secondary me-1" style="font-size:10px;">Part ${item.splitPart}/${item.splitTotalParts}</span>`
-                : '';
+            // Hitung ringkasan item, mesin, dan total qty
+            const itemCount = grp.items.length;
+            const totalQtyNum = grp.items.reduce((acc, it) => {
+                const m = String(it.qty || '').match(/(\d+(?:[.,]\d+)?)/);
+                return acc + (m ? parseFloat(m[1].replace(',', '.')) : 1);
+            }, 0);
+            const uniqueMachines = Array.from(new Set(grp.items.map(it => toIndonesianTitleCase(it.machine || it.machineName || 'Digital Print')).filter(Boolean)));
+            const machinesSummary = uniqueMachines.slice(0, 2).join(', ') + (uniqueMachines.length > 2 ? ` +${uniqueMachines.length - 2}` : '');
 
-            const convertBtn = item.linkedSjId
-                ? `<span class="aerotrack-badge badge-success"><i class="bi bi-check-all me-1"></i>SJ Dibuat</span>`
-                : `<button class="btn btn-sm btn-dark py-1 px-2.5 text-nowrap fw-semibold aerotrack-input" style="font-size: 0.78rem; height: 32px;" onclick="window.spkManager.convertSPKToSuratJalan('${item.spkId}')" title="Buat Surat Jalan & masukkan ke SJ Pool">
-                    <i class="bi bi-arrow-right-circle me-1"></i>Buat SJ
+            const itemPreviewTitle = itemCount === 1
+                ? toIndonesianTitleCase(firstItem.jobTitle || firstItem.namaProduk || firstItem.namaBarang || '-')
+                : `${itemCount} Item Pekerjaan (Klik Nomor SPK untuk detail)`;
+            const itemPreviewSub = itemCount === 1
+                ? (firstItem.specs || `Ukuran: ${firstItem.ukuran || '-'} | Finishing: ${toIndonesianTitleCase(firstItem.finishing || '-')}`)
+                : grp.items.slice(0, 2).map((it, i) => `${i + 1}. ${toIndonesianTitleCase(it.jobTitle || it.namaProduk || it.namaBarang || '-')}`).join(' · ') + (itemCount > 2 ? ` … (+${itemCount - 2} lainnya)` : '');
+
+            const allLinked = grp.items.every(it => Boolean(it.linkedSjId));
+            const groupStatus = firstItem.productionStatus || 'received';
+
+            const convertBtn = allLinked
+                ? `<span class="aerotrack-badge badge-success" style="font-weight: 400 !important;"><i class="bi bi-check-all me-1"></i>SJ Dibuat</span>`
+                : `<button class="btn btn-sm btn-wellen-action py-1 px-2.5 text-nowrap d-inline-flex align-items-center justify-content-center gap-1 shadow-xs" style="font-size: 0.78rem; height: 32px; font-weight: 500; border-radius: 6px; color: #ffffff !important;" onclick="window.spkManager.convertSPKToSuratJalan('${safePrimaryId}')" title="Buat Surat Jalan & masukkan ke SJ Pool">
+                    <i class="bi bi-arrow-right-circle me-1" style="color: #ffffff !important;"></i>Buat SJ
                    </button>`;
 
-            const safeId = String(item.spkId || item.id || item.spkNumber || '').replace(/'/g, "\\'");
+            const detailRowsHtml = isExpanded ? `
+                <tr>
+                    <td colspan="12" class="p-2.5 pool-line-detail" style="background:#F8F9FA;white-space:normal;">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2 px-1">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="d-inline-block bg-primary rounded-pill me-1" style="width:3px;height:13px;vertical-align:middle;"></span>
+                                <span class="fw-semibold text-dark" style="font-size:12.5px;">Rincian Item SPK · <span class="font-monospace text-primary">${escapeHtmlAttr(toIndonesianTitleCase(spkNum))}</span></span>
+                                <span class="badge bg-white text-dark border" style="font-size:10.5px;font-weight:400;border-color:#D0D5DD !important;">${itemCount} baris item · Total ${totalQtyNum} Pcs</span>
+                            </div>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-muted text-decoration-none" onclick="window.spkManager.toggleSPKExpand('${safeSpkNum}')" style="font-size:13px;" title="Tutup detail"><i class="bi bi-x-lg"></i></button>
+                        </div>
+                        <div class="pool-lines-wrap bg-white border rounded-3 overflow-hidden">
+                            <table class="table align-middle mb-0 pool-lines-table" style="font-size:12px;">
+                                <thead style="background:#F9FAFB;">
+                                    <tr>
+                                        <th class="text-center" style="width:42px;text-transform:none;font-weight:600;">No</th>
+                                        <th style="width:140px;text-transform:none;font-weight:600;">Mesin</th>
+                                        <th style="min-width:220px;text-transform:none;font-weight:600;">Nama Barang</th>
+                                        <th style="width:110px;text-transform:none;font-weight:600;">Ukuran</th>
+                                        <th class="text-end" style="width:90px;text-transform:none;font-weight:600;">Jumlah</th>
+                                        <th style="width:160px;text-transform:none;font-weight:600;">Finishing</th>
+                                        <th style="width:145px;text-transform:none;font-weight:600;">Status Item</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${grp.items.map((sub, sIdx) => {
+                                        const subId = String(sub.spkId || sub.id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                                        const subUkuran = sub.ukuran || ((sub.specs || '').match(/Size:\s*([^|]+)/i)?.[1]?.trim()) || '-';
+                                        const subFinishing = toIndonesianTitleCase(sub.finishing || ((sub.specs || '').match(/Fin:\s*(.+)$/i)?.[1]?.trim()) || '-');
+                                        return `
+                                            <tr>
+                                                <td class="text-center text-muted" style="font-weight:400;">${sIdx + 1}</td>
+                                                <td class="text-dark" style="font-weight:400;">${escapeHtmlAttr(toIndonesianTitleCase(sub.machine || sub.machineName || '-'))}</td>
+                                                <td class="text-dark" style="font-weight:400;white-space:normal;">${escapeHtmlAttr(toIndonesianTitleCase(sub.namaBarang || sub.jobTitle || sub.namaProduk || '-'))}</td>
+                                                <td class="text-dark" style="font-weight:400;">${escapeHtmlAttr(subUkuran)}</td>
+                                                <td class="text-end text-dark" style="font-weight:400;">${escapeHtmlAttr(toIndonesianTitleCase(String(sub.qty || '1 Pcs')))}</td>
+                                                <td class="text-dark" style="font-weight:400;">${escapeHtmlAttr(subFinishing)}</td>
+                                                <td>
+                                                    <select class="aerotrack-select py-0 px-2" style="width: 130px; font-size: 0.75rem; height: 28px; font-weight:400;" onchange="window.spkManager.updateSPKStatus('${subId}', this.value)">
+                                                        <option value="received" ${sub.productionStatus === 'received' ? 'selected' : ''}>Antri Cetak</option>
+                                                        <option value="printing" ${sub.productionStatus === 'printing' ? 'selected' : ''}>Cetak</option>
+                                                        <option value="finishing" ${sub.productionStatus === 'finishing' ? 'selected' : ''}>Finishing/Cut</option>
+                                                        <option value="packing" ${sub.productionStatus === 'packing' ? 'selected' : ''}>Packing</option>
+                                                        <option value="completed" ${sub.productionStatus === 'completed' ? 'selected' : ''}>Selesai (Siap SJ)</option>
+                                                    </select>
+                                                </td>
+                                            </tr>
+                                        `;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </td>
+                </tr>
+            ` : '';
+
+            const invoiceDisplay = String(grp.invoice || firstItem.invoice || firstItem.invoiceNumber || '-').trim() || '-';
+
             return `
                 <tr>
                     <td class="text-center" style="width: 38px;">
-                        <input type="checkbox" class="form-check-input main-spk-row-checkbox" value="${safeId}" onchange="window.spkManager.updateMainSPKSelection()">
+                        <input type="checkbox" class="form-check-input main-spk-row-checkbox" value="${safeSpkNum}" onchange="window.spkManager.updateMainSPKSelection()">
                     </td>
-                    <td class="text-center aerotrack-num" style="width: 44px;">${idx + 1}</td>
-                    <td style="width: 140px;">
-                        <a class="aerotrack-id-link font-monospace">${item.spkNumber}</a>
-                        <div class="mt-1 d-flex align-items-center gap-1">${branchBadge} ${partBadge}</div>
+                    <td class="text-center text-dark" style="width: 44px; font-weight: 400;">${idx + 1}</td>
+                    <td style="width: 180px; min-width: 175px;">
+                        <button type="button" class="btn btn-link p-0 aerotrack-id-link font-monospace text-start text-nowrap" style="font-size: 12.5px; font-weight: 500 !important;" onclick="window.spkManager.toggleSPKExpand('${safeSpkNum}')" aria-expanded="${isExpanded}" title="Klik untuk buka / tutup rincian item SPK">
+                            <i class="bi bi-chevron-${isExpanded ? 'down' : 'right'} me-1"></i>${escapeHtmlAttr(spkNum)}
+                        </button>
+                        <small class="d-block text-muted" style="font-size: 11px; font-weight: 400 !important;">${itemCount} item</small>
+                        <div class="mt-1 d-flex align-items-center gap-1">${branchBadge}</div>
+                    </td>
+                    <td style="width: 145px;">
+                        <span class="text-dark font-monospace text-truncate d-inline-block" style="max-width: 135px; font-size: 0.78rem; font-weight: 500;" title="${escapeHtmlAttr(invoiceDisplay)}">${escapeHtmlAttr(invoiceDisplay)}</span>
                     </td>
                     <td style="min-width: 180px;">
-                        <span class="fw-semibold text-dark text-truncate d-inline-block" style="max-width: 200px;" title="${item.clientName || item.customer}">${item.clientName || item.customer}</span>
-                        <small class="text-muted extra-small d-block text-truncate" style="max-width: 220px;">${item.jobTitle || item.namaProduk || '-'}</small>
+                        <span class="text-dark text-truncate d-inline-block" style="max-width: 200px; font-weight: 400;" title="${escapeHtmlAttr(toIndonesianTitleCase(grp.clientName))}">${escapeHtmlAttr(toIndonesianTitleCase(grp.clientName))}</span>
+                        <small class="text-muted extra-small d-block text-truncate" style="max-width: 220px; font-weight: 400;">${escapeHtmlAttr(itemPreviewTitle)}</small>
                     </td>
                     <td style="min-width: 220px;">
-                        <span class="text-dark font-monospace" style="font-size: 0.78rem;">${item.specs || item.ukuran || '-'}</span>
+                        <span class="text-dark d-block text-truncate" style="max-width: 240px; font-size: 0.78rem; font-weight: 400;" title="${escapeHtmlAttr(itemPreviewSub)}">${escapeHtmlAttr(itemPreviewSub)}</span>
                         <div class="d-flex align-items-center flex-wrap gap-1 mt-0.5">
-                            <span class="aerotrack-badge"><i class="bi bi-cpu me-1 text-primary"></i>${item.machineName || 'Digital Print'}</span>
-                            ${item.assignedOperator ? `<span class="badge-operator"><i class="bi bi-person me-1"></i>${item.assignedOperator}</span>` : ''}
+                            <span class="aerotrack-badge" style="font-weight: 400 !important;"><i class="bi bi-cpu me-1 text-primary"></i>${escapeHtmlAttr(machinesSummary || 'Digital Print')}</span>
                         </div>
                     </td>
-                    <td style="width: 130px;">
-                        <span class="aerotrack-num">${item.qty}</span>
-                        <small class="text-danger fw-semibold extra-small d-block"><i class="bi bi-clock me-1"></i>${item.deadlineAt || '17:00 WIB'}</small>
+                    <td style="width: 90px;">
+                        <span class="text-dark" style="font-weight: 500;">${totalQtyNum} Pcs</span>
                     </td>
-                    <td style="width: 150px;">
-                        <select class="aerotrack-select py-0 px-2" style="width: 135px; font-size: 0.78rem; height: 32px;" onchange="window.spkManager.updateSPKStatus('${safeId}', this.value)">
-                            <option value="received" ${item.productionStatus === 'received' ? 'selected' : ''}>Antri Cetak</option>
-                            <option value="printing" ${item.productionStatus === 'printing' ? 'selected' : ''}>Cetak</option>
-                            <option value="finishing" ${item.productionStatus === 'finishing' ? 'selected' : ''}>Finishing/Cut</option>
-                            <option value="packing" ${item.productionStatus === 'packing' ? 'selected' : ''}>Packing</option>
-                            <option value="completed" ${item.productionStatus === 'completed' ? 'selected' : ''}>Selesai (Siap SJ)</option>
+                    <td style="width: 135px;">
+                        <span class="text-dark d-inline-flex align-items-center gap-1 font-monospace" style="font-size: 0.78rem; font-weight: 500;">
+                            <i class="bi bi-calendar-event text-danger me-1"></i>${escapeHtmlAttr(formatDeadlineDisplay(grp.deadlineAt || grp.deadline, '17:00 WIB'))}
+                        </span>
+                    </td>
+                    <td style="width: 145px;">
+                        <select class="aerotrack-select py-0 px-2" style="width: 130px; font-size: 0.78rem; height: 32px; font-weight: 400;" onchange="window.spkManager.updateSPKStatus('${safeSpkNum}', this.value)">
+                            <option value="received" ${groupStatus === 'received' ? 'selected' : ''}>Antri Cetak</option>
+                            <option value="printing" ${groupStatus === 'printing' ? 'selected' : ''}>Cetak</option>
+                            <option value="finishing" ${groupStatus === 'finishing' ? 'selected' : ''}>Finishing/Cut</option>
+                            <option value="packing" ${groupStatus === 'packing' ? 'selected' : ''}>Packing</option>
+                            <option value="completed" ${groupStatus === 'completed' ? 'selected' : ''}>Selesai (Siap SJ)</option>
                         </select>
                     </td>
-                    <td class="text-center" style="width: 110px;">
+                    <td class="text-center" style="width: 105px;">
                         ${convertBtn}
                     </td>
                     <td class="text-center" style="width: 44px;">
-                        <button class="btn btn-sm btn-light border py-1 px-2 text-primary" onclick="window.spkManager.printWorkOrderSlip('${safeId}')" title="Cetak Lembar Kerja & QR Code">
+                        <button type="button" class="mm-icon-button" onclick="window.spkManager.printWorkOrderSlip('${safePrimaryId}')" title="Cetak Lembar Kerja & QR Code" aria-label="Cetak Lembar Kerja">
                             <i class="bi bi-printer"></i>
                         </button>
                     </td>
                     <td class="text-center" style="width: 44px;">
-                        <button class="btn btn-sm btn-light border py-1 px-2 text-danger" onclick="window.spkManager.deleteSPKOrder('${safeId}')" title="Hapus SPK">
+                        <button type="button" class="mm-icon-button mm-disable" onclick="window.spkManager.deleteSPKOrder('${safeSpkNum}')" title="Hapus SPK" aria-label="Hapus SPK">
                             <i class="bi bi-trash"></i>
                         </button>
                     </td>
                 </tr>
+                ${detailRowsHtml}
             `;
         }).join('');
 
@@ -398,13 +615,15 @@
         renderSPKView();
     }
 
-    // Update Status SPK
-    function updateSPKStatus(spkId, newStatus) {
-        const item = spkOrdersList.find(s => s.spkId === spkId);
-        if (!item) return;
-        item.productionStatus = newStatus;
+    // Update Status SPK (Bisa per-item spkId atau seluruh grup spkNumber)
+    function updateSPKStatus(spkIdOrNumber, newStatus) {
+        const key = String(spkIdOrNumber || '').trim();
+        const matches = spkOrdersList.filter(s => s.spkId === key || s.id === key || s.spkNumber === key);
+        if (matches.length === 0) return;
+        matches.forEach(m => { m.productionStatus = newStatus; });
+        saveSpkData();
         if (typeof window.showToast === 'function') {
-            window.showToast(`Status ${item.spkNumber} diperbarui.`);
+            window.showToast(`Status ${matches[0].spkNumber} diperbarui.`);
         }
         renderSPKView();
     }
@@ -413,11 +632,16 @@
     function convertSPKToSuratJalan(spkInput) {
         let spk = null;
         if (typeof spkInput === 'string') {
-            spk = spkOrdersList.find(s => s.spkId === spkInput || s.id === spkInput);
+            spk = spkOrdersList.find(s => s.spkId === spkInput || s.id === spkInput || s.spkNumber === spkInput);
         } else if (typeof spkInput === 'object' && spkInput !== null) {
             spk = spkInput;
         }
         if (!spk) return null;
+
+        const groupItems = spk.spkNumber
+            ? spkOrdersList.filter(s => s.spkNumber === spk.spkNumber)
+            : [spk];
+        const itemsList = groupItems.length > 0 ? groupItems : [spk];
 
         if (spk.isSplit && spk.parentSpkId) {
             const agg = getSPKAggregateStatus(spk.parentSpkId, spkOrdersList);
@@ -444,6 +668,14 @@
 
         const branch = spk.productionBranch || spk.branch || 'pusat';
 
+        const sjItems = itemsList.map((it, idx) => ({
+            no: idx + 1,
+            nama: it.namaBarang || it.namaProduk || it.jobTitle || 'Produk Cetak',
+            ukuran: it.ukuran || ((it.specs || '').match(/Size:\s*([^|]+)/i)?.[1]?.trim()) || '-',
+            qty: it.qty || 1,
+            satuan: it.satuan || 'Pcs'
+        }));
+
         const newTrip = {
             id: tripId,
             tripId: tripId,
@@ -462,19 +694,16 @@
             branchId: branch,
             branchWorkflowStatus: (branch === 'cikokol') ? 'packing' : 'ready',
             status: 'pool',
-            items: [{
-                nama: spk.namaProduk || spk.jobTitle || 'Produk Cetak',
-                qty: spk.qty || 1,
-                satuan: spk.satuan || 'Pcs'
-            }],
+            items: sjItems,
             destinations: [{
                 stopIndex: 1,
                 sjNumber: sjNumber,
                 shortCode: shortCode,
                 locationName: spk.clientName || spk.customer || 'Klien',
                 address: clientAddr || 'Alamat Pengiriman',
-                itemsSummary: `${spk.namaProduk || spk.jobTitle || 'Produk'} (${spk.specs || ''})`,
+                itemsSummary: sjItems.map(i => `${i.nama} (${i.ukuran})`).join(' | '),
                 qty: spk.qty || '1 Koli',
+                items: sjItems,
                 latitude: -6.2088,
                 longitude: 106.8456,
                 status: 'pending'
@@ -488,7 +717,8 @@
             window.mockDatabase.suratJalanList.unshift(newTrip);
         }
 
-        spk.linkedSjId = tripId;
+        itemsList.forEach(it => { it.linkedSjId = tripId; });
+        saveSpkData();
 
         if (typeof window.showToast === 'function') {
             window.showToast(`✅ Berhasil membuat Surat Jalan (${sjNumber}) dari ${spk.spkNumber || spk.noSPK || 'SPK'}! Data masuk ke SJ Pool.`);
@@ -567,83 +797,204 @@
     let currentSplittingItemIndex = -1;
     let currentSplitParts = [];
 
+    // Klasifikasi baris SPK import untuk mendeteksi nomor SPK yang sudah pernah diimpor (seperti SJ Import)
+    function classifySpkImportRows(rows, existingList) {
+        initSpkData();
+        let existing = Array.isArray(existingList) ? existingList : (spkOrdersList || []);
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const raw = localStorage.getItem(SPK_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length) existing = parsed;
+                }
+            }
+        } catch(e) {}
+
+        const normalizeKey = key => {
+            if (!key) return '';
+            return formatSpkNumber(String(key).trim()).toUpperCase().replace(/\s+/g, '');
+        };
+
+        const storedNumbers = new Set(existing.map(it => normalizeKey(it.spkNumber || it.noSPK || it.id)).filter(Boolean));
+        const seenFilesBySpk = new Map();
+
+        return (rows || []).map((row, idx) => {
+            const key = normalizeKey(row.spkNumber || row.id || row.spkId);
+            let duplicateReason = '';
+
+            if (key && storedNumbers.has(key)) {
+                duplicateReason = 'Sudah pernah diimpor';
+            } else if (key) {
+                const fileOfOrigin = seenFilesBySpk.get(key);
+                if (fileOfOrigin !== undefined && fileOfOrigin !== (row.sourceFile || `file_${idx}`)) {
+                    duplicateReason = 'Duplikat dalam unggahan ini';
+                } else {
+                    seenFilesBySpk.set(key, row.sourceFile || `file_${idx}`);
+                }
+            }
+
+            const isDup = Boolean(duplicateReason);
+            return {
+                ...row,
+                duplicateReason,
+                isDuplicate: isDup,
+                previewSelected: row.previewSelected !== undefined ? (!isDup && row.previewSelected) : !isDup
+            };
+        });
+    }
+
+    // Reset Modal Preview SPK ke Tampilan Bersih (Clean)
+    function resetSPKImportPreview() {
+        currentSPKPreviewList = [];
+        currentSplittingItemIndex = -1;
+        currentSplitParts = [];
+        if (typeof document !== 'undefined') {
+            const fileInput = document.getElementById('spk-excel-native-input');
+            if (fileInput) fileInput.value = '';
+            const folderInput = document.getElementById('spk-folder-native-input');
+            if (folderInput) folderInput.value = '';
+        }
+        renderSPKPreviewTable();
+    }
+
+    // Buka Modal Import SPK dengan Tampilan Bersih (Clean)
+    function openSPKImportModal() {
+        resetSPKImportPreview();
+        if (typeof document !== 'undefined') {
+            initModalCleanListeners();
+            const modalEl = document.getElementById('modal-spk-import-preview');
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                const bs = bootstrap.Modal.getOrCreateInstance(modalEl);
+                bs.show();
+            }
+        }
+    }
+
+    // Pasang listener pada event modal ditutup (hidden.bs.modal) agar selalu bersih saat dibuka berikutnya
+    function initModalCleanListeners() {
+        if (typeof document === 'undefined') return;
+        const modalEl = document.getElementById('modal-spk-import-preview');
+        if (!modalEl || typeof modalEl.addEventListener !== 'function') return;
+        if (modalEl._cleanListenerAttached) return;
+        modalEl._cleanListenerAttached = true;
+        if (modalEl.dataset) modalEl.dataset.cleanListenerAttached = 'true';
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            resetSPKImportPreview();
+        });
+    }
+
     // Render Tabel Preview SPK di Modal
     function renderSPKPreviewTable() {
         const tbody = document.getElementById('spk-import-preview-tbody');
         const countBadge = document.getElementById('spk-import-count-badge');
         const bulkDelBtn = document.getElementById('btn-spk-bulk-delete');
         const checkAll = document.getElementById('check-all-preview-spk');
+        const commitBtn = document.getElementById('btn-spk-commit-import');
 
-        if (countBadge) countBadge.innerText = `${currentSPKPreviewList.length} SPK`;
+        const nonDuplicateRows = currentSPKPreviewList.filter(s => !s.duplicateReason);
+        const duplicateRows = currentSPKPreviewList.filter(s => s.duplicateReason);
+        const uniqueValidCount = new Set(nonDuplicateRows.map(s => formatSpkNumber(s.spkNumber || s.id || '').toUpperCase().replace(/\s+/g, '')).filter(Boolean)).size;
+        const uniqueDuplicateCount = new Set(duplicateRows.map(s => formatSpkNumber(s.spkNumber || s.id || '').toUpperCase().replace(/\s+/g, '')).filter(Boolean)).size;
+
+        if (countBadge) {
+            if (currentSPKPreviewList.length === 0) {
+                countBadge.innerText = '0 SPK';
+            } else if (duplicateRows.length > 0) {
+                countBadge.innerText = `${uniqueValidCount} SPK baru · ${uniqueDuplicateCount} duplikat dilewati`;
+            } else {
+                countBadge.innerText = `${uniqueValidCount} SPK`;
+            }
+        }
+
+        if (commitBtn) {
+            const hasSavable = currentSPKPreviewList.some(s => !s.duplicateReason && s.previewSelected !== false);
+            if (!hasSavable) {
+                commitBtn.disabled = true;
+                commitBtn.style.opacity = '0.5';
+                commitBtn.style.cursor = 'not-allowed';
+            } else {
+                commitBtn.disabled = false;
+                commitBtn.style.opacity = '1';
+                commitBtn.style.cursor = 'pointer';
+            }
+        }
+
+        if (checkAll) {
+            const savableRows = nonDuplicateRows.filter(s => s.previewSelected !== false);
+            checkAll.disabled = nonDuplicateRows.length === 0;
+            checkAll.checked = nonDuplicateRows.length > 0 && savableRows.length === nonDuplicateRows.length;
+            checkAll.indeterminate = nonDuplicateRows.length > 0 && savableRows.length > 0 && savableRows.length < nonDuplicateRows.length;
+        }
 
         if (!tbody) return;
 
         if (currentSPKPreviewList.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="10" class="text-center py-5 text-muted" style="font-size: 0.8rem;">Belum ada file dipilih. Silakan pilih file Excel SPK di atas.</td></tr>`;
+            tbody.innerHTML = `<tr>
+                <td colspan="12" class="text-center py-5 text-muted">
+                    <div class="py-4">
+                        <i class="bi bi-file-earmark-arrow-up fs-1 text-primary d-inline-block mb-2" style="opacity: 0.75;"></i>
+                        <div class="fw-semibold text-dark mb-1" style="font-size: 0.92rem;">Belum Ada File SPK yang Dipilih</div>
+                        <div class="text-muted extra-small" style="font-weight: 400;">Silakan klik tombol <b>File</b> atau <b>Folder</b> di atas untuk memuat file Excel (.xlsx / .xls) atau .csv</div>
+                    </div>
+                </td>
+            </tr>`;
             if (bulkDelBtn) bulkDelBtn.style.display = 'none';
-            if (checkAll) checkAll.checked = false;
+            if (checkAll) {
+                checkAll.checked = false;
+                checkAll.disabled = true;
+            }
             return;
         }
 
         tbody.innerHTML = currentSPKPreviewList.map((s, idx) => {
-            const branch = normalizeBranch(s.originBranch || s.branch || s.productionBranch);
-            const machines = getMachinesForBranch(branch);
-            const currentMachineName = s.machineName || s.machine || (machines[0]?.name || 'Digital Print');
-
-            let splitCol = '';
-            if (s.isSplit) {
-                splitCol = `
-                    <div class="d-flex align-items-center justify-content-center gap-1">
-                        <span class="aerotrack-badge badge-warning" style="font-size: 0.72rem; padding: 2px 6px;">Part ${s.splitPart}/${s.splitTotalParts}</span>
-                        <button type="button" class="btn btn-sm btn-light border py-0 px-1 text-danger aerotrack-input" style="height:26px; font-size:11px;" onclick="window.spkManager.revertSplit('${s.parentSpkId}')" title="Batalkan split dan satukan kembali">
-                            <i class="bi bi-arrow-counterclockwise"></i>
-                        </button>
-                    </div>
-                `;
-            } else {
-                splitCol = `
-                    <button type="button" class="btn btn-sm btn-light border py-0 px-2 text-primary fw-semibold aerotrack-input d-flex align-items-center justify-content-center gap-1 w-100" style="height: 28px; font-size: 0.75rem;" onclick="window.spkManager.openSplitModal(${idx})" title="Bagi item ini ke beberapa mesin">
-                        <i class="bi bi-scissors"></i> Split
-                    </button>
-                `;
-            }
+            const spkNumDisplay = formatSpkNumber(s.spkNumber || s.spkId || '-');
+            const invoiceDisplay = String(s.invoice || s.invoiceNumber || '-').trim() || '-';
+            const clientDisplay = toIndonesianTitleCase(s.clientName || s.customer || '-');
+            const machineDisplay = toIndonesianTitleCase(s.machine || s.machineName || '-');
+            const barangDisplay = toIndonesianTitleCase(s.namaBarang || s.jobTitle || '-');
+            const qtyDisplay = toIndonesianTitleCase(s.qty || '1 Pcs');
+            const finishingDisplay = toIndonesianTitleCase(s.finishing || '-');
+            const deadlineDisplay = formatDeadlineDisplay(s.deadline || s.deadlineAt, '-');
+            const isDup = Boolean(s.duplicateReason);
+            const isChecked = !isDup && s.previewSelected !== false;
 
             return `
-                <tr>
+                <tr class="${isDup ? 'table-light opacity-75' : ''}">
                     <td class="text-center" style="width: 38px;">
-                        <input type="checkbox" class="form-check-input spk-preview-row-checkbox" data-index="${idx}" checked onchange="window.spkManager && window.spkManager.updateSPKSelection()">
+                        <input type="checkbox" class="form-check-input spk-preview-row-checkbox" data-index="${idx}" ${isDup ? 'disabled' : isChecked ? 'checked' : ''} onchange="window.spkManager && window.spkManager.updateSPKRowSelection(${idx}, this.checked)">
                     </td>
-                    <td class="text-center aerotrack-num" style="width: 38px;">${idx + 1}</td>
-                    <td style="width: 105px;">
-                        <select class="aerotrack-select py-0 px-2 spk-preview-branch-select" data-index="${idx}" onchange="window.spkManager.onPreviewBranchChange(${idx}, this.value)" style="width: 95px; font-size: 0.78rem; height: 32px;">
-                            <option value="DM 1" ${branch === 'DM 1' ? 'selected' : ''}>DM 1</option>
-                            <option value="DM 2" ${branch === 'DM 2' ? 'selected' : ''}>DM 2</option>
-                            <option value="DM 3" ${branch === 'DM 3' ? 'selected' : ''}>DM 3</option>
-                            <option value="Cikokol" ${branch === 'Cikokol' ? 'selected' : ''}>Cikokol</option>
-                        </select>
+                    <td class="text-center text-dark" style="width: 38px; font-weight: 400;">${idx + 1}</td>
+                    <td style="width: 180px; min-width: 170px;">
+                        <span class="fw-normal text-dark font-monospace text-nowrap d-inline-block" style="font-size: 0.82rem;" title="${escapeHtmlAttr(spkNumDisplay)}">${escapeHtmlAttr(spkNumDisplay)}</span>
+                        ${isDup ? `<small class="d-block text-warning" style="font-size: 11px;"><i class="bi bi-exclamation-triangle me-1"></i>${escapeHtmlAttr(s.duplicateReason)} — dilewati</small>` : ''}
                     </td>
-                    <td style="width: 165px;">
-                        <select class="aerotrack-select py-0 px-2 spk-preview-machine-select" data-index="${idx}" onchange="window.spkManager.onPreviewMachineChange(${idx}, this.value)" style="width: 155px; font-size: 0.78rem; height: 32px;">
-                            ${machines.map(m => `<option value="${m.name}" ${currentMachineName === m.name ? 'selected' : ''}>${m.name}</option>`).join('')}
-                        </select>
+                    <td style="width: 140px;">
+                        <span class="fw-normal text-dark font-monospace text-truncate d-inline-block" style="max-width: 130px; font-size: 0.8rem;" title="${escapeHtmlAttr(invoiceDisplay)}">${escapeHtmlAttr(invoiceDisplay)}</span>
+                    </td>
+                    <td style="width: 155px;">
+                        <span class="fw-normal text-dark text-truncate d-inline-block" style="max-width: 145px; font-size: 0.8rem;" title="${clientDisplay}">${clientDisplay}</span>
+                    </td>
+                    <td style="width: 135px;">
+                        <span class="fw-normal text-dark text-truncate d-inline-block" style="max-width: 125px; font-size: 0.8rem;" title="${machineDisplay}">${machineDisplay}</span>
                     </td>
                     <td style="min-width: 200px;">
-                        <span class="fw-semibold text-dark text-truncate d-inline-block" style="max-width: 240px;" title="${s.namaBarang || s.jobTitle}">${s.namaBarang || s.jobTitle || '-'}</span>
+                        <span class="fw-normal text-dark text-truncate d-inline-block" style="max-width: 240px; font-size: 0.8rem;" title="${barangDisplay}">${barangDisplay}</span>
                     </td>
                     <td style="width: 100px;">
-                        <span class="text-muted font-monospace" style="font-size: 0.78rem;">${s.ukuran || '-'}</span>
+                        <span class="fw-normal text-dark" style="font-size: 0.8rem;">${s.ukuran || '-'}</span>
                     </td>
                     <td class="text-end" style="width: 80px;">
-                        <span class="aerotrack-num">${s.qty || '1 Pcs'}</span>
+                        <span class="fw-normal text-dark" style="font-size: 0.8rem;">${qtyDisplay}</span>
                     </td>
                     <td style="width: 120px;">
-                        <span class="text-muted extra-small text-truncate d-inline-block" style="max-width: 110px;" title="${s.finishing || ''}">${s.finishing || '-'}</span>
+                        <span class="fw-normal text-dark text-truncate d-inline-block" style="max-width: 110px; font-size: 0.8rem;" title="${finishingDisplay}">${finishingDisplay}</span>
                     </td>
-                    <td class="text-center" style="width: 95px;">
-                        ${splitCol}
+                    <td style="width: 125px;">
+                        <span class="fw-normal text-dark font-monospace text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.78rem;" title="${escapeHtmlAttr(deadlineDisplay)}"><i class="bi bi-calendar-event text-danger"></i>${escapeHtmlAttr(deadlineDisplay)}</span>
                     </td>
                     <td class="text-center" style="width: 38px;">
-                        <button type="button" class="btn btn-sm btn-light border py-1 px-2 text-danger" onclick="window.spkManager && window.spkManager.deleteSPKRow(${idx})" title="Hapus baris ini">
+                        <button type="button" class="mm-icon-button mm-disable" onclick="window.spkManager && window.spkManager.deleteSPKRow(${idx})" title="Hapus baris ini" aria-label="Hapus baris ini">
                             <i class="bi bi-trash"></i>
                         </button>
                     </td>
@@ -856,19 +1207,54 @@
         }
     }
 
-    // Centang / Lepas semua baris preview SPK
-    function toggleAllSPKPreview(checked) {
-        document.querySelectorAll('.spk-preview-row-checkbox').forEach(cb => cb.checked = checked);
+    // Update pemilihan per baris di preview SPK
+    function updateSPKRowSelection(idx, checked) {
+        if (currentSPKPreviewList[idx] && !currentSPKPreviewList[idx].duplicateReason) {
+            currentSPKPreviewList[idx].previewSelected = checked;
+        }
         updateSPKSelection();
+        const commitBtn = document.getElementById('btn-spk-commit-import');
+        if (commitBtn) {
+            const hasSavable = currentSPKPreviewList.some(s => !s.duplicateReason && s.previewSelected !== false);
+            commitBtn.disabled = !hasSavable;
+            commitBtn.style.opacity = hasSavable ? '1' : '0.5';
+            commitBtn.style.cursor = hasSavable ? 'pointer' : 'not-allowed';
+        }
     }
 
-    // Update status tombol bulk delete SPK
+    // Centang / Lepas semua baris preview SPK (hanya baris valid, baris duplikat tetap disabled)
+    function toggleAllSPKPreview(checked) {
+        currentSPKPreviewList.forEach(s => {
+            if (!s.duplicateReason) {
+                s.previewSelected = checked;
+            }
+        });
+        document.querySelectorAll('.spk-preview-row-checkbox:not(:disabled)').forEach(cb => cb.checked = checked);
+        updateSPKSelection();
+        const commitBtn = document.getElementById('btn-spk-commit-import');
+        if (commitBtn) {
+            const hasSavable = currentSPKPreviewList.some(s => !s.duplicateReason && s.previewSelected !== false);
+            commitBtn.disabled = !hasSavable;
+            commitBtn.style.opacity = hasSavable ? '1' : '0.5';
+            commitBtn.style.cursor = hasSavable ? 'pointer' : 'not-allowed';
+        }
+    }
+
+    // Update status tombol bulk delete SPK dan check-all
     function updateSPKSelection() {
-        const checkedBoxes = document.querySelectorAll('.spk-preview-row-checkbox:checked');
+        const checkedBoxes = document.querySelectorAll('.spk-preview-row-checkbox:not(:disabled):checked');
         const bulkDelBtn = document.getElementById('btn-spk-bulk-delete');
+        const checkAll = document.getElementById('check-all-preview-spk');
+        const nonDuplicateCount = currentSPKPreviewList.filter(s => !s.duplicateReason).length;
+
         if (bulkDelBtn) {
             bulkDelBtn.style.display = checkedBoxes.length > 0 ? 'inline-block' : 'none';
             bulkDelBtn.title = `Hapus ${checkedBoxes.length} SPK terpilih`;
+        }
+        if (checkAll) {
+            checkAll.disabled = nonDuplicateCount === 0;
+            checkAll.checked = nonDuplicateCount > 0 && checkedBoxes.length === nonDuplicateCount;
+            checkAll.indeterminate = nonDuplicateCount > 0 && checkedBoxes.length > 0 && checkedBoxes.length < nonDuplicateCount;
         }
     }
 
@@ -902,69 +1288,188 @@
                     const rows2D = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
                     if (!rows2D || rows2D.length === 0) return resolve([]);
 
-                    let detectedClientName = 'WELLEN DM';
+                    let detectedClientName = 'Wellen DM';
+                    let detectedSpkNumber = '';
+                    let detectedInvoice = '';
+                    let detectedDeadline = '';
+                    let detectedDate = '';
+                    let detectedFileName = '';
                     let headerRowIndex = -1;
 
-                    for (let r = 0; r < Math.min(rows2D.length, 12); r++) {
-                        const rowStr = rows2D[r].map(c => String(c || '').trim()).join(' ');
-                        const matchClient = rowStr.match(/nama pemberi kerja\s*[:\-]?\s*([a-zA-Z0-9\s_\-\.]+)/i);
-                        if (matchClient && matchClient[1]) {
-                            detectedClientName = matchClient[1].trim();
+                    // Scan seluruh baris sheet (atas & bawah) untuk metadata SPK, Klien, Invoice, Dateline, Tgl
+                    for (let r = 0; r < rows2D.length; r++) {
+                        const rowCells = rows2D[r].map(c => String(c || '').trim());
+                        for (let c = 0; c < rowCells.length; c++) {
+                            const cellVal = rowCells[c];
+                            if (!cellVal) continue;
+                            // Cek jika satu sel berisi "Nama Pemberi Kerja : PT ..." atau sel sebelahnya adalah nilainya
+                            const mClientInline = cellVal.match(/^(?:nama\s*pemberi\s*kerja|pemberi\s*kerja|customer|pelanggan|klien)\s*[:\-]\s*(.+)$/i);
+                            if (mClientInline && mClientInline[1].trim()) {
+                                detectedClientName = mClientInline[1].trim();
+                            } else if (/^(?:nama\s*pemberi\s*kerja|pemberi\s*kerja|customer|pelanggan|klien)\s*[:\-]?$/i.test(cellVal)) {
+                                const nextNonEmpty = rowCells.slice(c + 1).find(v => v && !/^[:\-]$/.test(v));
+                                if (nextNonEmpty) detectedClientName = nextNonEmpty.replace(/^[:\-]\s*/, '').trim();
+                            }
+                            const mSpkInline = cellVal.match(/^(?:no\.?\s*spk|nomor\s*spk|spk)\s*[:\-]\s*(.+)$/i);
+                            if (mSpkInline && mSpkInline[1].trim() && !detectedSpkNumber) {
+                                detectedSpkNumber = mSpkInline[1].trim();
+                            } else if (/^(?:no\.?\s*spk|nomor\s*spk|spk)\s*[:\-]?$/i.test(cellVal) && !detectedSpkNumber) {
+                                const nextSpk = rowCells.slice(c + 1).find(v => v && !/^[:\-]$/.test(v));
+                                if (nextSpk) detectedSpkNumber = nextSpk.replace(/^[:\-]\s*/, '').trim();
+                            }
+                            const mInvInline = cellVal.match(/^(?:no\.?\s*inv(?:oice)?|nomor\s*inv(?:oice)?|invoice|no\.?\s*faktur|faktur)\s*[:\-]\s*(.+)$/i);
+                            if (mInvInline && mInvInline[1].trim() && !detectedInvoice) {
+                                detectedInvoice = mInvInline[1].trim();
+                            } else if (/^(?:no\.?\s*inv(?:oice)?|nomor\s*inv(?:oice)?|invoice|no\.?\s*faktur|faktur)\s*[:\-]?$/i.test(cellVal) && !detectedInvoice) {
+                                const nextInv = rowCells.slice(c + 1).find(v => v && !/^[:\-]$/.test(v));
+                                if (nextInv) detectedInvoice = nextInv.replace(/^[:\-]\s*/, '').trim();
+                            }
+                            const mDeadlineInline = cellVal.match(/^(?:deadline|dateline|tgl\s*dateline|tgl\s*deadline|tanggal\s*dateline|tanggal\s*deadline|jatuh\s*tempo|due\s*date)\s*[:\-]\s*(.+)$/i);
+                            if (mDeadlineInline && mDeadlineInline[1].trim() && !detectedDeadline) {
+                                detectedDeadline = mDeadlineInline[1].trim();
+                            } else if (/^(?:deadline|dateline|tgl\s*dateline|tgl\s*deadline|tanggal\s*dateline|tanggal\s*deadline|jatuh\s*tempo|due\s*date)\s*[:\-]?$/i.test(cellVal) && !detectedDeadline) {
+                                const nextDl = rowCells.slice(c + 1).find(v => v && !/^[:\-]$/.test(v));
+                                if (nextDl) detectedDeadline = nextDl.replace(/^[:\-]\s*/, '').trim();
+                            }
+                            const mDateInline = cellVal.match(/^(?:tgl|tanggal|tanggal\s*spk)\s*[:\-]\s*(.+)$/i);
+                            if (mDateInline && mDateInline[1].trim() && !detectedDate) {
+                                detectedDate = mDateInline[1].trim();
+                            } else if (/^(?:tgl|tanggal|tanggal\s*spk)\s*[:\-]?$/i.test(cellVal) && !detectedDate) {
+                                const nextDate = rowCells.slice(c + 1).find(v => v && !/^[:\-]$/.test(v));
+                                if (nextDate) detectedDate = nextDate.replace(/^[:\-]\s*/, '').trim();
+                            }
+                            const mFileInline = cellVal.match(/^(?:nama\s*file|file\s*name)\s*[:\-]\s*(.+)$/i);
+                            if (mFileInline && mFileInline[1].trim() && !detectedFileName) {
+                                detectedFileName = mFileInline[1].trim();
+                            } else if (/^(?:nama\s*file|file\s*name)\s*[:\-]?$/i.test(cellVal) && !detectedFileName) {
+                                let nextFile = rowCells.slice(c + 1).find(v => v && !/^[:\-]$/.test(v));
+                                if (!nextFile && r + 1 < rows.length) {
+                                    const belowRow = (rows[r + 1] || []).map(v => String(v || '').trim());
+                                    const belowSame = belowRow[c] || belowRow.find(v => v && !/^(dibuat|diperiksa|disetujui|dateline|deadline|invoice|total|\(_+\))/i.test(v));
+                                    if (belowSame) nextFile = belowSame;
+                                }
+                                if (nextFile) detectedFileName = nextFile.replace(/^[:\-]\s*/, '').trim();
+                            }
+                        }
+                        if (r < 12 && !detectedSpkNumber) {
+                            const rowStr = rowCells.join(' ');
+                            const matchSpkCode = rowStr.match(/\b(SPK[-_\/][A-Za-z0-9\-_\/]+|\d{3,4}[-_]\d{4,}|WPP\s*[-_0-9]+)\b/i);
+                            if (matchSpkCode && matchSpkCode[1]) {
+                                detectedSpkNumber = matchSpkCode[1].trim();
+                            }
                         }
 
-                        const lowerCells = rows2D[r].map(c => String(c || '').toLowerCase().trim());
-                        const hasMesin = lowerCells.some(c => c.includes('mesin') || c === 'n');
-                        const hasBarang = lowerCells.some(c => c.includes('nama barang') || c.includes('barang'));
-                        if (hasMesin || hasBarang) {
-                            headerRowIndex = r;
-                            break;
+                        if (headerRowIndex === -1 && r < 20) {
+                            const lowerCells = rowCells.map(c => c.toLowerCase());
+                            const hasMesin = lowerCells.some(c => c.includes('mesin') || c === 'n');
+                            const hasBarang = lowerCells.some(c => c.includes('nama barang') || c.includes('barang'));
+                            if (hasMesin || hasBarang) {
+                                headerRowIndex = r;
+                            }
                         }
+                    }
+
+                    if (!detectedSpkNumber && file && file.name) {
+                        const baseName = String(file.name).replace(/\.[^.]+$/, '').trim();
+                        const fnSpk = baseName.match(/\b(WPP\s*[-_0-9]+|SPK[-_\/]?[A-Za-z0-9\-_]+|\d{3,4}[-_]\d{4,})\b/i);
+                        if (fnSpk && fnSpk[1]) detectedSpkNumber = fnSpk[1].trim();
                     }
 
                     if (headerRowIndex === -1) headerRowIndex = 0;
 
                     const headerCells = rows2D[headerRowIndex].map(c => String(c || '').toLowerCase().trim());
                     const getCol = (key) => headerCells.findIndex(h => h.includes(key));
+                    // Cari kolom berdasarkan beberapa kandidat nama (prioritas urut), kembalikan -1 jika tidak ada
+                    const findCol = (...keys) => {
+                        for (const k of keys) {
+                            const exact = headerCells.findIndex(h => h === k);
+                            if (exact >= 0) return exact;
+                        }
+                        for (const k of keys) {
+                            const idx = getCol(k);
+                            if (idx >= 0) return idx;
+                        }
+                        return -1;
+                    };
+                    const pick = (idx, fallback) => (idx >= 0 ? idx : fallback);
 
-                    const colMesin = getCol('mesin') >= 0 ? getCol('mesin') : 1;
-                    const colBarang = getCol('barang') >= 0 ? getCol('barang') : 2;
-                    const colUkuran = getCol('ukuran') >= 0 ? getCol('ukuran') : 3;
-                    const colQty = getCol('qty') >= 0 ? getCol('qty') : 4;
-                    const colFinishing = (getCol('finis') >= 0 ? getCol('finis') : 5);
+                    const colMesin = pick(findCol('mesin'), 1);
+                    // Utamakan "Nama Barang" agar tidak salah ambil kolom seperti "SKU Barang Jadi"
+                    const colBarang = pick(findCol('nama barang', 'nama produk', 'barang'), 2);
+                    const colUkuran = pick(findCol('ukuran', 'size'), 3);
+                    const colQty = pick(findCol('qty', 'jumlah'), 4);
+                    const colSatuan = findCol('satuan');
+                    const colFinishing = pick(findCol('finishing', 'finis'), 5);
+                    const colNoSpk = findCol('no spk', 'nomor spk', 'no. spk', 'spk');
+                    const colInvoice = findCol('no invoice', 'nomor invoice', 'no. invoice', 'no inv', 'no. inv', 'invoice', 'inv', 'no faktur', 'faktur');
+                    const colCustomer = findCol('nama pemberi kerja', 'pemberi kerja', 'customer', 'pelanggan', 'klien');
+                    const colDeadline = findCol('tgl dateline', 'tgl deadline', 'tanggal dateline', 'tanggal deadline', 'dateline', 'deadline', 'due date', 'jatuh tempo', 'target', 'tgl selesai');
 
+                    const cell = (row, idx) => (idx >= 0 ? String(row[idx] ?? '').trim() : '');
+                    const isFooterText = (txt) => /^(total|sub ?total|grand total|catatan|keterangan|mengetahui|dibuat oleh|diperiksa oleh|disetujui oleh|disetujui|dateline|deadline|invoice|nama file|tgl\b|tanggal\b|\(_+\))/i.test(txt);
+                    const isMetaOrFooterRow = (row) => {
+                        const nonEmpty = row.map(c => String(c || '').trim()).filter(Boolean);
+                        if (!nonEmpty.length) return true;
+                        const first = nonEmpty[0];
+                        return /^(dateline|deadline|tgl\s*dateline|tgl\s*deadline|invoice|no\.?\s*inv(?:oice)?|nama\s*file|tgl|tanggal|total|sub\s*total|grand\s*total|catatan|keterangan|dibuat\s*oleh|diperiksa\s*oleh|disetujui\s*oleh|\(_+\))\b/i.test(first);
+                    };
+
+                    const fallbackFileSpk = (file && file.name)
+                        ? String(file.name).replace(/\.[^.]+$/, '').trim()
+                        : 'SPK-001';
+                    let lastSpkNumber = detectedSpkNumber || fallbackFileSpk;
+                    let lastInvoice = detectedInvoice || '';
+                    let lastCustomer = detectedClientName;
                     const extracted = [];
                     for (let r = headerRowIndex + 1; r < rows2D.length; r++) {
                         const row = rows2D[r];
                         if (!row || row.every(c => String(c || '').trim() === '')) continue;
+                        if (isMetaOrFooterRow(row)) continue;
 
-                        const mesin = String(row[colMesin] || 'Mesin Digital').trim();
-                        const namaBarang = String(row[colBarang] || '').trim();
-                        const ukuran = String(row[colUkuran] || '-').trim();
-                        const qty = String(row[colQty] || '1').trim();
-                        const finishing = String(row[colFinishing] || '-').trim();
+                        const mesin = toIndonesianTitleCase(cell(row, colMesin));
+                        const namaBarang = toIndonesianTitleCase(cell(row, colBarang));
+                        const ukuran = cell(row, colUkuran) || '-';
+                        const qtyRaw = cell(row, colQty) || '1';
+                        const satuan = toIndonesianTitleCase(cell(row, colSatuan));
+                        const finishing = toIndonesianTitleCase(cell(row, colFinishing)) || '-';
 
-                        if (!namaBarang && !mesin) continue;
+                        // Hanya ambil baris yang benar-benar berisi Nama Barang dari Excel (abaikan baris total/catatan/footer)
+                        if (!namaBarang || isFooterText(namaBarang)) continue;
 
-                        const isCikokol = mesin.toUpperCase().includes('SWISSQ') || mesin.toUpperCase().includes('OUTDOOR');
-                        const branch = isCikokol ? 'cikokol' : 'pusat';
+                        const rowSpk = cell(row, colNoSpk);
+                        if (rowSpk) lastSpkNumber = rowSpk;
+                        const rowInvoice = cell(row, colInvoice);
+                        if (rowInvoice) lastInvoice = rowInvoice;
+                        const rowCustomer = cell(row, colCustomer);
+                        if (rowCustomer) lastCustomer = rowCustomer;
+
+                        const spkNumber = formatSpkNumber(lastSpkNumber);
+                        const invoiceValue = (lastInvoice || detectedInvoice || '').trim() || '-';
+                        const customer = toIndonesianTitleCase(lastCustomer || detectedClientName);
+                        const qty = /[a-z]/i.test(qtyRaw) ? toIndonesianTitleCase(qtyRaw) : `${qtyRaw} ${satuan || 'Pcs'}`;
+                        const rawRowDeadline = cell(row, colDeadline);
+                        const rowDeadline = rawRowDeadline || detectedDeadline || '17:00 WIB';
+                        const formattedDeadline = formatDeadlineDisplay(rowDeadline, '17:00 WIB');
 
                         extracted.push({
                             id: `SPK_IMP_${Date.now()}_${extracted.length}`,
                             spkId: `SPK_IMP_${Date.now()}_${extracted.length}`,
-                            spkNumber: `SPK-${mesin}-${String(extracted.length + 1).padStart(3, '0')}`,
-                            clientName: detectedClientName,
-                            customer: detectedClientName,
-                            jobTitle: namaBarang || 'Pekerjaan Cetak',
-                            namaBarang: namaBarang || 'Pekerjaan Cetak',
-                            ukuran: ukuran,
-                            qty: qty.toLowerCase().includes('pcs') ? qty : `${qty} Pcs`,
-                            finishing: finishing,
+                            spkNumber,
+                            invoice: invoiceValue,
+                            invoiceNumber: invoiceValue,
+                            fileName: detectedFileName || '',
+                            date: detectedDate || '',
+                            clientName: customer,
+                            customer,
+                            jobTitle: namaBarang,
+                            namaBarang,
+                            ukuran,
+                            qty,
+                            finishing,
                             machine: mesin,
                             machineName: mesin,
-                            originBranch: branch,
-                            branch: branch,
-                            productionBranch: branch,
-                            deadline: '17:00 WIB',
+                            deadline: formattedDeadline,
+                            deadlineAt: formattedDeadline,
                             sourceFile: file.name
                         });
                     }
@@ -1013,7 +1518,7 @@
             return;
         }
 
-        currentSPKPreviewList = allSPK;
+        currentSPKPreviewList = classifySpkImportRows(allSPK);
         renderSPKPreviewTable();
 
         const modalEl = document.getElementById('modal-spk-import-preview');
@@ -1022,8 +1527,23 @@
             bs.show();
         }
 
+        const validRows = currentSPKPreviewList.filter(s => !s.duplicateReason);
+        const dupRows = currentSPKPreviewList.filter(s => s.duplicateReason);
+        const uniqueValidCount = new Set(
+            validRows.map(s => String(s.spkNumber || s.sourceFile || '').trim().toLowerCase()).filter(Boolean)
+        ).size;
+        const uniqueDupCount = new Set(
+            dupRows.map(s => String(s.spkNumber || s.sourceFile || '').trim().toLowerCase()).filter(Boolean)
+        ).size;
+
         if (typeof window.showToast === 'function') {
-            window.showToast(`✅ Berhasil memuat ${allSPK.length} SPK ke preview!`, "success");
+            if (validRows.length === 0) {
+                window.showToast(`⚠️ Semua SPK (${uniqueDupCount} SPK) sudah pernah diimpor sebelumnya / duplikat.`, "warning");
+            } else if (dupRows.length > 0) {
+                window.showToast(`✅ Berhasil memuat ${uniqueValidCount} SPK baru (${uniqueDupCount} SPK duplikat dilewati) ke preview!`, "info");
+            } else {
+                window.showToast(`✅ Berhasil memuat ${uniqueValidCount} SPK (${allSPK.length} baris item) ke preview!`, "success");
+            }
         }
     }
 
@@ -1049,14 +1569,34 @@
 
     // Set Data Contoh ke Preview SPK
     function setSPKPreviewData(sampleList) {
-        currentSPKPreviewList = sampleList || [];
+        currentSPKPreviewList = classifySpkImportRows(sampleList || []);
         renderSPKPreviewTable();
     }
 
-    // Simpan SPK dari Preview ke Database & Antrian Utama
+    // Simpan SPK dari Preview ke Database & Antrian Utama (Lewati duplikat seperti SJ Import)
     function commitSPKImportPreview() {
+        const notifyAlert = msg => {
+            if (typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(msg);
+            else if (typeof alert === 'function') alert(msg);
+            else console.warn(msg);
+        };
+
         if (!currentSPKPreviewList || currentSPKPreviewList.length === 0) {
-            alert("Tidak ada data SPK di preview untuk disimpan!");
+            notifyAlert("Tidak ada data SPK di preview untuk disimpan!");
+            return;
+        }
+
+        initSpkData();
+        const storedNumbers = new Set((spkOrdersList || []).map(it => formatSpkNumber(it.spkNumber || it.noSPK || it.id).toUpperCase().replace(/\s+/g, '')).filter(Boolean));
+
+        const rowsToSave = currentSPKPreviewList.filter(s => {
+            const key = formatSpkNumber(s.spkNumber || s.id || '').toUpperCase().replace(/\s+/g, '');
+            if (s.duplicateReason || storedNumbers.has(key)) return false;
+            return s.previewSelected !== false;
+        });
+
+        if (rowsToSave.length === 0) {
+            notifyAlert("Semua SPK terpilih duplikat / sudah pernah diimpor. Tidak ada SPK baru yang disimpan.");
             return;
         }
 
@@ -1069,34 +1609,101 @@
             }
         });
 
+        if (typeof window !== 'undefined' && window.WtrackProduction && typeof window.WtrackProduction.importDocuments === 'function') {
+            const groupedDocs = new Map();
+            rowsToSave.forEach(s => {
+                const rawSpk = s.spkNumber || s.id || s.spkId || '';
+                const spkNum = formatSpkNumber(rawSpk) || `SPK-${Date.now()}`;
+                const key = spkNum.toUpperCase().replace(/\s+/g, '');
+                if (!groupedDocs.has(key)) {
+                    groupedDocs.set(key, {
+                        number: spkNum,
+                        invoice: String(s.invoice || s.invoiceNumber || '').replace(/^-$/, '').trim(),
+                        fileName: String(s.fileName || '').trim(),
+                        customer: s.clientName || s.customer || 'Wellen DM',
+                        date: s.date || new Date().toISOString().slice(0, 10),
+                        deadline: String(s.deadline || s.deadlineAt || '').replace(/^-$/, '').trim(),
+                        sourceFile: s.sourceFile || '',
+                        sheetName: s.sheetName || 'SPK',
+                        lines: []
+                    });
+                }
+                const qtyText = String(s.qty || '1').trim();
+                const qtyMatch = qtyText.match(/(\d+(?:[.,]\d+)?)/);
+                const qtyNum = qtyMatch ? parseFloat(qtyMatch[1].replace(',', '.')) : 1;
+                const unitText = qtyText.replace(/[\d.,]+/g, '').trim() || 'pcs';
+                groupedDocs.get(key).lines.push({
+                    name: s.namaBarang || s.jobTitle || '-',
+                    qty: qtyNum > 0 ? qtyNum : 1,
+                    unit: unitText,
+                    size: s.ukuran && s.ukuran !== '-' ? s.ukuran : '',
+                    materialRaw: s.materialRaw || '',
+                    machineRaw: s.machine || s.machineName || '',
+                    finishing: s.finishing && s.finishing !== '-' ? s.finishing : '',
+                    sourceSku: s.sourceSku || '',
+                    sourceFile: s.sourceFile || '',
+                    sourceSheet: s.sheetName || 'SPK'
+                });
+            });
+            const docsToImport = Array.from(groupedDocs.values());
+            const commitBtn = document.getElementById('btn-spk-commit-import');
+            if (commitBtn) commitBtn.disabled = true;
+            window.WtrackProduction.importDocuments(docsToImport)
+                .then(res => {
+                    const modalEl = document.getElementById('modal-spk-import-preview');
+                    if (modalEl && typeof bootstrap !== 'undefined') {
+                        const bs = bootstrap.Modal.getInstance(modalEl);
+                        if (bs) bs.hide();
+                    }
+                    resetSPKImportPreview();
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(`✅ Berhasil menyimpan ${res.savedCount} SPK ke Production Plan!${res.skippedCount > 0 ? ` (${res.skippedCount} duplikat dilewati)` : ''}`);
+                    }
+                })
+                .catch(err => {
+                    notifyAlert(err?.message || 'Gagal menyimpan SPK ke Production Plan.');
+                })
+                .finally(() => {
+                    if (commitBtn) commitBtn.disabled = false;
+                });
+            return;
+        }
+
         let savedCount = 0;
-        currentSPKPreviewList.forEach(s => {
+        const reversedRows = [...rowsToSave].reverse();
+        reversedRows.forEach(s => {
             const isCikokol = (s.originBranch || s.branch) === 'cikokol';
+            const rawSpk = s.spkNumber || s.id || s.spkId || '';
             const spkItem = {
-                spkId: s.spkId || s.spkNumber || `SPK_${Date.now()}_${savedCount}`,
-                id: s.id || s.spkNumber || `SPK_${Date.now()}_${savedCount}`,
-                spkNumber: s.spkNumber || `SPK-${s.machine || 'WL'}-${savedCount + 1}`,
-                clientName: s.clientName || 'WELLEN DM',
-                customer: s.customer || s.clientName || 'WELLEN DM',
-                jobTitle: s.namaBarang || s.jobTitle || 'Pekerjaan Cetak',
-                namaProduk: s.namaBarang || s.jobTitle || 'Pekerjaan Cetak',
+                spkId: s.spkId || s.id || `SPK_${Date.now()}_${savedCount}`,
+                id: s.id || s.spkId || `SPK_${Date.now()}_${savedCount}`,
+                spkNumber: formatSpkNumber(rawSpk) || `SPK-${s.machine || 'WL'}-${savedCount + 1}`,
+                invoice: String(s.invoice || s.invoiceNumber || '-').trim() || '-',
+                invoiceNumber: String(s.invoice || s.invoiceNumber || '-').trim() || '-',
+                clientName: s.clientName || 'Wellen DM',
+                customer: s.customer || s.clientName || 'Wellen DM',
+                jobTitle: s.namaBarang || s.jobTitle || '-',
+                namaProduk: s.namaBarang || s.jobTitle || '-',
+                namaBarang: s.namaBarang || s.jobTitle || '-',
+                ukuran: s.ukuran || '-',
+                finishing: s.finishing || '-',
                 specs: `Size: ${s.ukuran || '-'} | Fin: ${s.finishing || '-'}`,
                 qty: s.qty || '1 Pcs',
-                machineName: s.machine || s.machineName || 'Mesin Cetak',
+                machine: s.machine || s.machineName || '-',
+                machineName: s.machine || s.machineName || '-',
                 productionBranch: s.originBranch || s.branch,
                 branch: s.originBranch || s.branch,
                 productionStatus: isCikokol ? "printing" : "received",
                 jobReceivedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + " WIB",
-                deadlineAt: s.deadline || "17:00 WIB",
+                deadline: s.deadline || s.deadlineAt || "17:00 WIB",
+                deadlineAt: s.deadline || s.deadlineAt || "17:00 WIB",
                 linkedSjId: ""
             };
             spkOrdersList.unshift(spkItem);
             savedCount++;
         });
 
-        try {
-            localStorage.setItem('wtrack_spk_orders', JSON.stringify(spkOrdersList.slice(0, 500)));
-        } catch(e) {}
+        saveSpkData();
 
         const modalEl = document.getElementById('modal-spk-import-preview');
         if (modalEl && typeof bootstrap !== 'undefined') {
@@ -1104,8 +1711,12 @@
             if (bs) bs.hide();
         }
 
+        resetSPKImportPreview();
+
+        const uniqueSpkCount = new Set(rowsToSave.map(s => String(s.spkNumber || '').trim().toLowerCase()).filter(Boolean)).size || 1;
+        const duplicateSkipped = currentSPKPreviewList.length - rowsToSave.length;
         if (typeof window.showToast === 'function') {
-            window.showToast(`✅ Berhasil menyimpan ${savedCount} SPK ke Manajemen SPK!`);
+            window.showToast(`✅ Berhasil menyimpan ${uniqueSpkCount} SPK (${savedCount} baris item) ke Production Plan!${duplicateSkipped > 0 ? ` (${duplicateSkipped} baris duplikat dilewati)` : ''}`);
         }
 
         if (typeof window.switchTab === 'function') {
@@ -1386,6 +1997,10 @@
     // Export API
     const spkAPI = {
         renderSPKView,
+        toggleSPKExpand,
+        groupSpkOrders,
+        formatSpkNumber,
+        formatDeadlineDisplay,
         filterSpkBranch,
         updateSPKStatus,
         convertSPKToSuratJalan,
@@ -1422,11 +2037,26 @@
         onPreviewBranchChange,
         onPreviewMachineChange,
         normalizeBranch,
-        getMachinesForBranch
+        getMachinesForBranch,
+        openSPKImportModal,
+        resetSPKImportPreview,
+        initModalCleanListeners,
+        classifySpkImportRows,
+        updateSPKRowSelection
     };
 
     window.spkManager = spkAPI;
     window.SPKManager = spkAPI;
     window.commitSPKImportPreview = commitSPKImportPreview;
+    window.resetSPKImportPreview = resetSPKImportPreview;
+    window.openSPKImportModal = openSPKImportModal;
+
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initModalCleanListeners);
+        } else {
+            initModalCleanListeners();
+        }
+    }
 
 })(typeof window !== 'undefined' ? window : global);

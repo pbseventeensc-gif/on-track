@@ -29,7 +29,7 @@
     let page = 1;
     const pageSize = 10;
     const icon = name => {
-        const paths={edit:'<path d="m16 3 5 5-12 12-6 1 1-6Z"/><path d="m14 5 5 5"/>',power:'<path d="M12 2v10"/><path d="M5.6 5.6a9 9 0 1 0 12.8 0"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',plus:'<path d="M12 5v14M5 12h14"/>',upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>'};
+        const paths={edit:'<path d="m16 3 5 5-12 12-6 1 1-6Z"/><path d="m14 5 5 5"/>',power:'<path d="M12 2v10"/><path d="M5.6 5.6a9 9 0 1 0 12.8 0"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',plus:'<path d="M12 5v14M5 12h14"/>',upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/>',download:'<path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>'};
         return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||''}</svg>`;
     };
     const displayName = value => String(value).toLowerCase().replace(/\b[a-z][a-z0-9]*/g,word=>
@@ -47,9 +47,15 @@
     }
     function seed() {
         if(!root.WTRACK_LOCAL_SANDBOX) return;
+        const seedByNorm = new Map((root.WtrackMaterialSeed || []).map(item => [normalize(correctKnownName(item.name)), item]));
         if(root.localStorage.getItem('wtrack_material_seed_v1')) {
-            const rows=read(),corrected=rows.map(row=>({...row,name:correctKnownName(row.name)}));
-            if(rows.some((row,index)=>row.name!==corrected[index].name)) write(corrected);
+            const rows=read(),corrected=rows.map(row=>{
+                const fixedName = correctKnownName(row.name);
+                const seedMatch = seedByNorm.get(normalize(fixedName));
+                const nextSku = row.sku || seedMatch?.sku || '';
+                return {...row,name:fixedName,sku:nextSku};
+            });
+            if(rows.some((row,index)=>row.name!==corrected[index].name || (row.sku||'')!==(corrected[index].sku||''))) write(corrected);
             return;
         }
         const result=merge(read(),root.WtrackMaterialSeed || []);
@@ -123,7 +129,12 @@
         for(const original of incoming) {
             const entry={...original,name:correctKnownName(original.name)};
             const old=result.find(row=>normalize(row.name)===normalize(entry.name));
-            if(old) {Object.assign(old,entry,{id:old.id,aliases:old.aliases||[],active:old.active!==false});updated++;}
+            if(old) {
+                const nextSku = (entry.sku && String(entry.sku).trim()) ? String(entry.sku).trim() : (old.sku || '');
+                const nextAliases = (Array.isArray(entry.aliases) && entry.aliases.length) ? entry.aliases : (old.aliases || []);
+                Object.assign(old,entry,{id:old.id,sku:nextSku,aliases:nextAliases,active:old.active!==false});
+                updated++;
+            }
             else {result.push({...entry});added++;}
         }
         return {rows:result,added,updated};
@@ -132,27 +143,55 @@
         const result=[],seen=new Set();
         for(const sheet of workbook.SheetNames) {
             const rows=XLSX.utils.sheet_to_json(workbook.Sheets[sheet],{header:1,defval:''});
-            const headerIndex=rows.findIndex(row=>row.some(v=>/^material$/i.test(String(v).trim())) && row.some(v=>/kg/i.test(String(v))));
+            const headerIndex=rows.findIndex(row=>row.some(v=>/^(?:material|nama\s*bahan)$/i.test(String(v).trim())) && row.some(v=>/kg/i.test(String(v))));
             if(headerIndex<0) continue;
             const header=rows[headerIndex].map(String);
-            const nameIndex=header.findIndex(v=>/^material$/i.test(v.trim()));
+            const skuIndex=header.findIndex(v=>/^(?:no\.?\s*sku|sku|kode\s*sku)$/i.test(v.trim()));
+            const nameIndex=header.findIndex(v=>/^(?:material|nama\s*bahan)$/i.test(v.trim()));
             const rateIndex=header.findIndex(v=>/kg/i.test(v));
-            const sampleIndex=header.findIndex(v=>/10\s*x\s*10/i.test(v));
+            const sampleIndex=header.findIndex(v=>/10\s*x\s*10|sampel/i.test(v));
+            const typeIndex=header.findIndex(v=>/^(?:jenis|type|kategori)$/i.test(v.trim()));
+            const aliasIndex=header.findIndex(v=>/^alias/i.test(v.trim()));
             for(const row of rows.slice(headerIndex+1)) {
                 const name=correctKnownName(row[nameIndex]);
                 if(!name) continue;
+                const sku=skuIndex>=0?String(row[skuIndex] ?? '').trim():'';
                 const rate=positive(row[rateIndex]);
                 const sample=sampleIndex>=0?positive(row[sampleIndex]):null;
                 if(!rate) throw Error('Berat KG/M2 tidak valid: '+name);
                 if(sample && Math.abs(sample*0.1-rate)>1e-6) throw Error('Konversi sampel 10 × 10 cm tidak sesuai: '+name);
                 if(seen.has(normalize(name))) throw Error('Nama material duplikat: '+name);
                 seen.add(normalize(name));
-                result.push({id:'MAT_'+normalize(name).replace(/ /g,'_'),name,kgPerM2:Math.round(rate*1e6)/1e6,
-                    sampleGram:sample,type:/^LAMINASI\b/i.test(name)?'finishing':'material',active:true,aliases:[]});
+                const rawType=typeIndex>=0?String(row[typeIndex] ?? '').trim():'';
+                const resolvedType=/laminasi|finishing/i.test(rawType) ? 'finishing' : (/^LAMINASI\b/i.test(name)?'finishing':'material');
+                const aliases=aliasIndex>=0?String(row[aliasIndex] ?? '').split(/[\n,;]+/).map(v=>v.trim()).filter(Boolean):[];
+                result.push({id:'MAT_'+normalize(name).replace(/ /g,'_'),sku,name,kgPerM2:Math.round(rate*1e6)/1e6,
+                    sampleGram:sample,type:resolvedType,active:true,aliases});
             }
         }
         if(!result.length) throw Error('Kolom Material dan KG tidak ditemukan atau tabel kosong.');
         return result;
+    }
+    function downloadTemplate() {
+        if(!root.XLSX) { root.alert?.('Library Excel (XLSX) belum tersedia.'); return; }
+        const rows = read();
+        const header = ['No. SKU', 'Material', 'Berat (KG/M2)', 'Sampel 10x10 (g)', 'Jenis', 'Alias'];
+        const dataRows = rows.length ? rows.map(r => [
+            r.sku || '',
+            r.name || '',
+            r.kgPerM2 || '',
+            r.sampleGram || '',
+            r.type === 'finishing' ? 'Laminasi' : 'Bahan Utama',
+            (r.aliases || []).join(', ')
+        ]) : [
+            ['SKU-MAT-001', 'FLEXY CHINA 280 GR', 0.28, 2.8, 'Bahan Utama', 'FF CHINA 280'],
+            ['SKU-FIN-001', 'LAMINASI DOFT', 0.153, 1.53, 'Laminasi', 'LAM DOFF']
+        ];
+        const ws = root.XLSX.utils.aoa_to_sheet([header, ...dataRows]);
+        ws['!cols'] = [{wch:18},{wch:36},{wch:15},{wch:18},{wch:14},{wch:28}];
+        const wb = root.XLSX.utils.book_new();
+        root.XLSX.utils.book_append_sheet(wb, ws, 'Master Bahan SKU');
+        root.XLSX.writeFile(wb, 'Template_Master_Bahan_SKU.xlsx');
     }
     function refreshPool() { root.UnifiedPoolUI?.renderUnifiedPoolView(); }
     async function open() {
@@ -170,7 +209,8 @@
         const visible=filtered.slice((page-1)*pageSize,page*pageSize);
         const tab=(value,label,count)=>`<button type="button" class="mm-tab ${statusFilter===value?'is-active':''}" onclick="MaterialMaster.filter('${value}')" aria-pressed="${statusFilter===value}">${label}<span>${count}</span></button>`;
         view.innerHTML=`<section class="material-master">
-            <header class="mm-heading"><div><div class="mm-eyebrow">Master Data</div><h4>Bahan</h4><p>Kelola bahan dan berat per meter persegi untuk surat jalan.</p></div><div class="mm-heading-actions">
+            <header class="mm-heading"><div><div class="mm-eyebrow">Master Data</div><h4>Bahan</h4><p>Kelola bahan, No. SKU, dan berat per meter persegi untuk surat jalan & produksi.</p></div><div class="mm-heading-actions">
+            <button type="button" class="mm-button" onclick="MaterialMaster.downloadTemplate()">${icon('download')}Template Excel</button>
             <label class="mm-button">${icon('upload')}Import Excel<input type="file" class="d-none" accept=".xlsx,.xls" onchange="MaterialMaster.importFile(this)"></label>
             <button type="button" class="mm-button mm-button-primary" onclick="MaterialMaster.add()">${icon('plus')}Bahan</button></div></header>
             <div class="mm-card"><div class="mm-toolbar"><div class="mm-tabs" aria-label="Filter status bahan">${tab('all','Semua',database.length)}${tab('active','Aktif',activeCount)}${tab('inactive','Nonaktif',database.length-activeCount)}</div>
@@ -261,7 +301,7 @@
         }
         refreshPool();
     }
-    const api={read,seed,resolve,resolveFinishing,resolveSticker,merge,parseWorkbook,open,render,search,filter,setPage,add,edit,save,toggleActive,importFile,normalize};
+    const api={read,seed,resolve,resolveFinishing,resolveSticker,merge,parseWorkbook,downloadTemplate,open,render,search,filter,setPage,add,edit,save,toggleActive,importFile,normalize};
     root.MaterialMaster=api;
     root.document?.addEventListener('DOMContentLoaded',init);
     if(typeof module!=='undefined'&&module.exports) module.exports=api;

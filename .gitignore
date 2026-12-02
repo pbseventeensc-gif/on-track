@@ -25,3 +25,6 @@ firebase-debug.log*
 database-debug.log*
 node_modules/
 .env*
+
+# Persistent localhost SPK data (never bundled or deployed)
+.local-data/

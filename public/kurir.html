@@ -1883,13 +1883,13 @@
     // Master Fleet Identity Mapping (Berlaku untuk seluruh 22 akun Kurir & Driver secara live)
     const MASTER_COURIERS_LIST = [
         // Kurir Motor (12 Personil)
-        { canonicalId: 'ahmad', loginEmail: "ahmadmotor03@gmail.com", displayName: 'Ahmad', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', avatar: 'assets/couriers/Ahmad.jpeg', tokens: ['ahmad', 'ahmadmotor03'] },
+        { canonicalId: 'ahmad', loginEmail: "ahmadmotor03@gmail.com", displayName: 'Ahmad', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', avatar: 'assets/couriers/Ahmad.jpeg', tokens: ['ahmad', 'akhmad', 'ahmadmotor03', 'ahmadmotor3', 'akhmadmotor03', 'akhmadmotor3', 'motor03', 'motor3'] },
         { canonicalId: 'beto', loginEmail: "betomotor99@gmail.com", displayName: 'Beto', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'l6fLsN7ijQdq5m2tcUs2xpmMFv63', avatar: 'assets/couriers/Beto.jpeg', tokens: ['beto', 'betomotor99'] },
-        { canonicalId: 'eri', loginEmail: "erimotor04@gmail.com", displayName: 'Eri', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2', avatar: 'assets/couriers/Eri.jpeg', tokens: ['eri', 'erimotor04', 'ckrwb'] },
-        { canonicalId: 'irfan', loginEmail: "irfanmotor05@gmail.com", displayName: 'Irfan', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'gQyw0Ot9pWY9DuWugNK7IpwaM352', avatar: 'assets/couriers/Irfan.jpeg', tokens: ['irfan', 'irfanmotor05', 'gqyw0'] },
+        { canonicalId: 'eri', loginEmail: "erimotor04@gmail.com", displayName: 'Eri', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2', avatar: 'assets/couriers/Eri.jpeg', tokens: ['eri', 'erimotor04', 'erimotor4', 'ckrwb'] },
+        { canonicalId: 'irfan', loginEmail: "irfanmotor05@gmail.com", displayName: 'Irfan', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'gQyw0Ot9pWY9DuWugNK7IpwaM352', avatar: 'assets/couriers/Irfan.jpeg', tokens: ['irfan', 'irfanmotor05', 'irfanmotor5', 'gqyw0'] },
         { canonicalId: 'baihaqi', loginEmail: "muhamadbayhaqi0@gmail.com", displayName: 'Baihaqi', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'xONhqVSNSYcEcGCZyW2cLGJWQt92', avatar: 'assets/couriers/Baykaqi.jpeg', tokens: ['baihaqi', 'baikaqi', 'bayhaqi', 'baykaqi', 'muhamadbayhaqi0', 'xonh'] },
-        { canonicalId: 'haris', loginEmail: "harismotor02@gmail.com", displayName: 'Haris', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'uWA0dLFxj0MsGe3YXHuvHjg1GZs1', avatar: 'assets/couriers/Haris.jpeg', tokens: ['haris', 'harismotor02', 'uwa0d'] },
-        { canonicalId: 'umar', loginEmail: "umarmotor01@gmail.com", displayName: 'Umar', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'eRg9WzDaEgPPl6jcEzo0ERYNyI82', avatar: 'assets/couriers/Umar.jpeg', tokens: ['umar', 'umarmotor01', 'erg9w'] },
+        { canonicalId: 'haris', loginEmail: "harismotor02@gmail.com", displayName: 'Haris', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'uWA0dLFxj0MsGe3YXHuvHjg1GZs1', avatar: 'assets/couriers/Haris.jpeg', tokens: ['haris', 'harismotor02', 'harismotor2', 'uwa0d'] },
+        { canonicalId: 'umar', loginEmail: "umarmotor01@gmail.com", displayName: 'Umar', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'eRg9WzDaEgPPl6jcEzo0ERYNyI82', avatar: 'assets/couriers/Umar.jpeg', tokens: ['umar', 'umarmotor01', 'umarmotor1', 'erg9w'] },
         { canonicalId: 'noval', loginEmail: "novalempah2@gmail.com", displayName: 'Noval', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'D9hmxHZ2SJa2BgZN8DO2cT6lgGh1', avatar: 'assets/couriers/Noval.jpeg', tokens: ['noval', 'novalempah2', 'novalganteng1', 'd9hmx'] },
         { canonicalId: 'jay', loginEmail: "andiwijaya27@gmail.com", displayName: 'Jay', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'XFAoplNpgjc0QzqE6gcTIa5OA0r2', avatar: 'assets/couriers/Jaya.jpeg', tokens: ['jay', 'jaya', 'andiwijaya', 'andiwijaya27', 'xfaop'] },
         { canonicalId: 'ferdi', loginEmail: "fredisambo1@gmail.com", displayName: 'Ferdi', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'BOMM2Wmk9LXs90qO3RWskGyIOk72', avatar: 'assets/couriers/Ferdi.jpeg', tokens: ['ferdi', 'fredi', 'fredisambo1', 'fredisambo', 'bomm2'] },
@@ -2032,13 +2032,19 @@
 
     function findLoginCourierMatch(value) {
         const query = String(value || '').trim().toLowerCase();
-        if (query.length < 2) return null;
+        const compact = query.replace(/\s+/g, '');
+        const prefix = compact.split('@')[0];
+        if (compact.length < 2) return null;
         const accounts = MASTER_COURIERS_LIST.filter(account => account.loginEmail);
         const aliases = account => [account.loginEmail, account.loginEmail.split('@')[0],
-            account.canonicalId, account.displayName, ...(account.tokens || [])].map(text => text.toLowerCase());
-        const exact = accounts.filter(account => aliases(account).includes(query));
+            account.canonicalId, account.displayName, ...(account.tokens || [])]
+            .map(text => String(text || '').toLowerCase().replace(/\s+/g, ''));
+        const exact = accounts.filter(account => {
+            const list = aliases(account);
+            return list.includes(compact) || (prefix && list.includes(prefix));
+        });
         if (exact.length === 1) return exact[0];
-        const matches = accounts.filter(account => aliases(account).some(alias => alias.startsWith(query)));
+        const matches = accounts.filter(account => aliases(account).some(alias => alias.startsWith(compact) || (prefix && alias.startsWith(prefix))));
         return matches.length === 1 ? matches[0] : null;
     }
 
@@ -3059,7 +3065,7 @@
         const passInput = document.getElementById('login-input-pass');
         const input = emailInput?.value.trim() || '';
         const account = findLoginCourierMatch(input);
-        const email = input.includes('@') ? input : (account?.loginEmail || '');
+        const email = account?.loginEmail || (input.includes('@') ? input.replace(/\s+/g, '') : '');
         const pass = passInput?.value || '';
         if ((typeof window !== 'undefined' && window.CourierWeb?.scoped) && email.toLowerCase() !== (window.CourierWeb.account?.email || 'erimotor04@gmail.com')) { showToast(`Tautan ini khusus akun ${window.CourierWeb.account?.name || 'Eri'}.`); return; }
         if (!email) {

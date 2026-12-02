@@ -213,7 +213,10 @@
                 if (!date) return;
                 const day = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][new Date(date + 'T00:00:00Z').getUTCDay()];
                 const sj = text(stop.noSJ) || text(stop.sjNumber) || text(trip.noSJ) || text(trip.sjNumber);
-                const courier = text(trip.courierName) || text(trip.courier) || text(root.getCourierDisplayName?.(trip.courierId)) || trip.courierId;
+                const resolvedFromId = typeof root.normalizeCourierIdentity === 'function'
+                    ? text(root.normalizeCourierIdentity(trip.courierId, text(trip.courierName) || text(trip.courier))?.displayName)
+                    : text(root.getCourierDisplayName?.(trip.courierId));
+                const courier = resolvedFromId || text(trip.courierName) || text(trip.courier) || trip.courierId;
                 const adminSJ = text(stop.adminSJ) || text(trip.adminSJ) || text(client?.adminSJ) ||
                     text(root.CourierAdminSJ?.resolve?.(trip, stop)) || 'Belum diatur';
                 const vehicleType = resolveVehicleType(trip, stop, courier);

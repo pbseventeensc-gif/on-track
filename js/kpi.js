@@ -99,8 +99,11 @@ async function exportKPIToExcel() {
 
     const exportData = [];
     lastKPIData.forEach((c, idx) => {
-        const completionRate = c.totalStops > 0 ? Math.round((c.completedStops / c.totalStops) * 100) : 0;
-        const stars = c.totalStops > 0 ? parseFloat(((completionRate / 100) * 5.0).toFixed(1)) : 0.0;
+        const totalStops = c.totalStops || 0;
+        const completedStops = c.completedStops || 0;
+        const failedStops = Math.max(0, totalStops - completedStops);
+        const completionRate = totalStops > 0 ? Math.round((completedStops / totalStops) * 100) : 0;
+        const stars = totalStops > 0 ? parseFloat(((completionRate / 100) * 5.0).toFixed(1)) : 0.0;
         const hours = Math.floor((c.totalTime || 0) / 60);
         const mins = Math.round((c.totalTime || 0) % 60);
         const durationStr = hours > 0 ? `${hours}j ${mins}m` : `${mins}m`;
@@ -110,8 +113,9 @@ async function exportKPIToExcel() {
             no: idx + 1,
             name: c.name,
             armada: vType,
-            completedStops: c.completedStops,
-            totalStops: c.totalStops,
+            totalStops: totalStops,
+            completedStops: completedStops,
+            failedStops: failedStops,
             rateStr: completionRate + "%",
             stars: stars,
             km: c.totalKM.toFixed(1),
@@ -205,7 +209,7 @@ async function exportKPIToExcel() {
         // Header Row (Row 4)
         const headerRow = sheet.getRow(4);
         headerRow.height = 26;
-        const headers = ["No", "Nama Personil Kurir / Driver", "Armada", "Terkirim", "Total Titik", "Tingkat Penyelesaian (%)", "Rating Bintang", "Total Jarak (km)", "Total Durasi Kerja", "Skor KPI"];
+        const headers = ["No", "Nama Personil Kurir / Driver", "Armada", "Jumlah Titik", "Terkirim", "Gagal Kirim", "Tingkat Penyelesaian (%)", "Rating Bintang", "Total Jarak (km)", "Skor KPI"];
         headers.forEach((h, idx) => {
             const cell = headerRow.getCell(idx + 1);
             cell.value = h;
@@ -241,12 +245,12 @@ async function exportKPIToExcel() {
                 d.no,
                 d.name,
                 d.armada,
-                d.completedStops,
                 d.totalStops,
+                d.completedStops,
+                d.failedStops,
                 d.rateStr,
                 d.stars,
                 d.km,
-                d.duration,
                 d.score
             ];
 
@@ -273,7 +277,24 @@ async function exportKPIToExcel() {
                     cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: isMobil ? 'FF1E40AF' : 'FF475569' } };
                     cell.alignment = { vertical: 'middle', horizontal: 'center' };
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isMobil ? 'FFDBEAFE' : 'FFF1F5F9' } };
-                } else if (cIdx === 5 || cIdx === 9) {
+                } else if (cIdx === 3) {
+                    cell.value = val;
+                    cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                } else if (cIdx === 4) {
+                    cell.value = val;
+                    cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+                } else if (cIdx === 5) {
+                    cell.value = val;
+                    const hasFailed = Number(val) > 0;
+                    cell.font = { name: 'Calibri', size: 9.5, bold: hasFailed, color: { argb: hasFailed ? 'FFB91C1C' : 'FF64748B' } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+                    if (hasFailed) {
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+                    }
+                } else if (cIdx === 6 || cIdx === 9) {
                     cell.value = val;
                     cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF166534' } };
                     cell.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -290,12 +311,12 @@ async function exportKPIToExcel() {
             { width: 6 },   // No
             { width: 28 },  // Nama
             { width: 16 },  // Armada
+            { width: 14 },  // Jumlah Titik
             { width: 14 },  // Terkirim
-            { width: 14 },  // Total Titik
+            { width: 14 },  // Gagal Kirim
             { width: 22 },  // Rate
             { width: 16 },  // Stars
             { width: 20 },  // KM
-            { width: 20 },  // Durasi
             { width: 14 }   // Score
         ];
 
@@ -317,13 +338,13 @@ async function exportKPIToExcel() {
             "No": d.no,
             "Nama Personil": d.name,
             "Armada": d.armada,
-            "Completed Stops": d.completedStops,
-            "Total Stops": d.totalStops,
-            "Completion Rate (%)": d.rateStr,
-            "Rating Stars": d.stars,
-            "Total Distance (km)": d.km,
-            "Total Duration": d.duration,
-            "KPI Score": d.score
+            "Jumlah Titik": d.totalStops,
+            "Terkirim": d.completedStops,
+            "Gagal Kirim": d.failedStops,
+            "Tingkat Penyelesaian (%)": d.rateStr,
+            "Rating Bintang": d.stars,
+            "Total Jarak (km)": d.km,
+            "Skor KPI": d.score
         }));
         const ws = XLSX.utils.json_to_sheet(rawRows);
         const wb = XLSX.utils.book_new();
@@ -561,7 +582,7 @@ function parseTimestampToMs(timeObj) {
 
             for (let i = 0; i < t.destinations.length; i++) {
                 const d = t.destinations[i];
-                const isDone = (d.status === 'done' || (d.proofPhotoUrl && d.proofPhotoUrl.length > 0));
+                const isDone = (['done', 'completed', 'delivered'].includes(String(d.status || '').toLowerCase()) || (d.proofPhotoUrl && d.proofPhotoUrl.length > 0) || (d.proofPhotoSj && d.proofPhotoSj.length > 0));
                 if (isDone) {
                     courierStats[targetId].completedStops++;
                 }

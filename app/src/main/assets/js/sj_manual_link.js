@@ -17,6 +17,8 @@
         activePoolId: '',
         pairs: new Map(),
         autoPaired: new Set(),
+        matchedTargetIds: new Set(),
+        showAllTargets: false,
         busy: false
     };
 
@@ -101,6 +103,68 @@
         return `${pool.noSJ || pool.sjNumber || pool.id || '-'} — ${pool.customer || pool.clientName || '-'} / ${pool.storeDestination || pool.destinations?.[0]?.locationName || '-'}`;
     }
 
+    function describePool(pool) {
+        const source = links.sourceOf(pool);
+        const customer = source.customer || '-';
+        const store = source.store && source.store !== source.customer ? source.store : (source.address && source.address !== source.customer ? source.address : '');
+        const items = typeof links.itemsText === 'function' ? links.itemsText(pool) : '';
+        return {
+            header: store ? `${customer} · ${store}` : customer,
+            items
+        };
+    }
+
+    function autoMatchTargets() {
+        STATE.matchedTargetIds = new Set();
+        const candidateTargets = STATE.courier
+            ? STATE.targets.filter(row => row.courier === STATE.courier)
+            : STATE.targets;
+        if (!candidateTargets.length) return;
+        if (STATE.mode === 'single') {
+            if (!STATE.pool) return;
+            const matched = typeof links.matchTargets === 'function'
+                ? links.matchTargets(STATE.pool, candidateTargets)
+                : candidateTargets.filter(target => links.matches(STATE.pool, target));
+            matched.forEach(target => STATE.matchedTargetIds.add(target.id));
+            if ((!STATE.selected || !candidateTargets.some(row => row.id === STATE.selected)) && matched.length) {
+                STATE.selected = matched[0].id;
+            }
+            return;
+        }
+        const unpaired = STATE.poolTrips.filter(pool => !STATE.pairs.has(poolIdOf(pool)) || STATE.autoPaired.has(poolIdOf(pool)));
+        for (const pool of unpaired) {
+            const id = poolIdOf(pool);
+            STATE.pairs.delete(id);
+            STATE.autoPaired.delete(id);
+        }
+        const exactPairs = links.autoPairs(unpaired, candidateTargets);
+        for (const {pool, target} of exactPairs) {
+            const id = poolIdOf(pool);
+            STATE.pairs.set(id, target.id);
+            STATE.autoPaired.add(id);
+            STATE.matchedTargetIds.add(target.id);
+        }
+        for (const pool of STATE.poolTrips) {
+            const id = poolIdOf(pool);
+            const matched = typeof links.matchTargets === 'function'
+                ? links.matchTargets(pool, candidateTargets)
+                : candidateTargets.filter(target => links.matches(pool, target));
+            matched.forEach(target => STATE.matchedTargetIds.add(target.id));
+            if (!STATE.pairs.has(id) && matched.length) {
+                STATE.pairs.set(id, matched[0].id);
+                if (matched.length === 1 && links.matches(pool, matched[0])) {
+                    STATE.autoPaired.add(id);
+                }
+            }
+        }
+        STATE.activePoolId = STATE.poolTrips.map(poolIdOf).find(id => !STATE.pairs.has(id)) || '';
+    }
+
+    function toggleShowAll(showAll) {
+        STATE.showAllTargets = typeof showAll === 'boolean' ? showAll : !STATE.showAllTargets;
+        render();
+    }
+
     function renderBulk() {
         const body = document.getElementById('sj-manual-link-body');
         if (!body) return;
@@ -110,7 +174,11 @@
         }
         const poolById = new Map(STATE.poolTrips.map(pool => [poolIdOf(pool), pool]));
         const targetByPool = new Map();
-        STATE.pairs.forEach((targetId, poolId) => targetByPool.set(poolId, targetId));
+        const assignedTargetIds = new Set();
+        STATE.pairs.forEach((targetId, poolId) => {
+            targetByPool.set(poolId, targetId);
+            assignedTargetIds.add(targetId);
+        });
         if (applyButton) {
             applyButton.disabled = STATE.pairs.size === 0 || STATE.busy;
             applyButton.innerHTML = STATE.pairs.size
@@ -122,16 +190,23 @@
             const active = id === STATE.activePoolId;
             const targetId = targetByPool.get(id);
             const target = targetId ? STATE.targets.find(row => row.id === targetId) : null;
-            return `<button type="button" class="sj-link-card ${active ? 'is-active' : target ? 'is-linked' : ''}" data-pool="${esc(id)}" onclick="SJManualLink.setActiveSJ(this.dataset.pool)" style="max-width:270px;">
+            const info = describePool(pool);
+            return `<button type="button" class="sj-link-card ${active ? 'is-active' : target ? 'is-linked' : ''}" data-pool="${esc(id)}" onclick="SJManualLink.setActiveSJ(this.dataset.pool)" style="max-width:340px;">
                 <span class="sj-link-number">${esc(pool.noSJ || pool.sjNumber || id)}</span>
-                <span class="sj-link-sub">${esc(pool.customer || pool.clientName || '')} · ${esc(pool.storeDestination || pool.destinations?.[0]?.locationName || '')}<br>${target ? `Tujuan: ${esc(target.courier)} · ${esc((target.store || target.address || '').slice(0, 30))}` : `${esc(pool.customer || pool.clientName || '')} · ${esc((pool.storeDestination || pool.destinations?.[0]?.locationName || '').slice(0, 30))}`}</span>
+                <span class="sj-link-sub">${esc(info.header)}${info.items ? `<br><span class="text-muted">${esc(info.items.slice(0, 58))}</span>` : ''}${target ? `<br>Tujuan: ${esc(target.courier)} · ${esc((target.store || target.address || '').slice(0, 35))}` : ''}</span>
             </button>`;
         }).join('');
 
         const activePool = poolById.get(STATE.activePoolId);
         const couriers = [...new Set(STATE.targets.map(row => row.courier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
         const query = STATE.query.trim().toLowerCase();
-        const visible = STATE.targets.filter(row => (!STATE.courier || row.courier === STATE.courier) && (!query || row.text.includes(query)));
+        const courierTargets = STATE.targets.filter(row => !STATE.courier || row.courier === STATE.courier);
+        const autoFilterActive = !query && !STATE.showAllTargets && STATE.matchedTargetIds.size > 0;
+        const visible = courierTargets.filter(row => {
+            if (query) return row.text.includes(query);
+            if (autoFilterActive) return STATE.matchedTargetIds.has(row.id) || assignedTargetIds.has(row.id);
+            return true;
+        });
         const rows = visible.length ? visible.map(row => {
             const assignedPools = [...STATE.pairs.entries()].filter(([, targetId]) => targetId === row.id).map(([poolId]) => poolById.get(poolId)).filter(Boolean);
             const assignedPool = assignedPools.length > 0;
@@ -147,6 +222,12 @@
             </tr>`;
         }).join('') : '<tr><td colspan="4" class="text-center text-muted py-4">Tidak ada tujuan manual yang cocok.</td></tr>';
 
+        const filterToggle = !query && STATE.matchedTargetIds.size > 0 && STATE.matchedTargetIds.size < courierTargets.length
+            ? (STATE.showAllTargets
+                ? `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:12px;" onclick="SJManualLink.toggleShowAll(false)">Filter sesuai isi SJ (${STATE.matchedTargetIds.size})</button>`
+                : `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:12px;" onclick="SJManualLink.toggleShowAll(true)">Tampilkan semua (${courierTargets.length})</button>`)
+            : '';
+
         body.innerHTML = `
             <div class="sj-link-panel mb-3">
                 <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
@@ -155,7 +236,7 @@
                 </div>
                 <div class="d-flex flex-wrap gap-1">${cards}</div>
                 <div class="sj-link-banner mt-2">
-                    ${activePool ? `Pilih tujuan untuk <strong class="sj-link-number">${esc(activePool.noSJ || activePool.sjNumber)}</strong>` : 'Semua SJ sudah dipasangkan. Periksa tujuan sebelum menyimpan.'}
+                    ${activePool ? `Pilih tujuan untuk <strong class="sj-link-number">${esc(activePool.noSJ || activePool.sjNumber)}</strong>` : 'Tujuan sudah otomatis dipilih sesuai isi SJ. Klik Tautkan SJ untuk menyimpan.'}
                 </div>
             </div>
             <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
@@ -163,7 +244,7 @@
                     <option value="">Semua Kurir</option>
                     ${couriers.map(name => `<option value="${esc(name)}" ${STATE.courier === name ? 'selected' : ''}>${esc(name)}</option>`).join('')}
                 </select>
-                <button type="button" class="btn btn-sm sj-link-secondary" style="height:31px;font-size:12px;border-radius:7px;" onclick="SJManualLink.autoPair()" ${STATE.courier ? '' : 'disabled'} title="Cocokkan toko dan PT; tujuan ambigu harus dipilih manual">
+                <button type="button" class="btn btn-sm sj-link-secondary" style="height:31px;font-size:12px;border-radius:7px;" onclick="SJManualLink.autoPair()" title="Cocokkan otomatis berdasarkan isi SJ">
                     Cocokkan tujuan SJ
                 </button>
                 <div class="position-relative flex-grow-1" style="min-width:220px;max-width:420px;">
@@ -172,6 +253,7 @@
                 </div>
                 <input type="date" id="sj-manual-link-date" aria-label="Tanggal pengiriman" class="form-control form-control-sm" style="width:145px;height:31px;font-size:12px;" value="${esc(STATE.date)}" onchange="SJManualLink.setDate(this.value)">
                 <span class="text-muted" style="font-size:12px;">${visible.length} tujuan</span>
+                ${filterToggle}
             </div>
             <div class="table-responsive border rounded-3" style="max-height:360px;background:#fff;">
                 <table class="table table-sm align-middle mb-0" style="font-size:12px;">
@@ -204,7 +286,12 @@
             return;
         }
         const query = STATE.query.trim().toLowerCase();
-        const visible = STATE.targets.filter(row => !query || row.text.includes(query));
+        const autoFilterActive = !query && !STATE.showAllTargets && STATE.matchedTargetIds.size > 0;
+        const visible = STATE.targets.filter(row => {
+            if (query) return row.text.includes(query);
+            if (autoFilterActive) return STATE.matchedTargetIds.has(row.id) || row.id === STATE.selected;
+            return true;
+        });
         const rows = visible.length ? visible.map(row => {
             const checked = row.id === STATE.selected ? 'checked' : '';
             return `<tr class="sj-link-row ${checked ? 'is-linked' : ''}" style="cursor:pointer;" onclick="SJManualLink.selectTarget(this.dataset.row)" data-row="${esc(row.id)}">
@@ -215,12 +302,20 @@
             </tr>`;
         }).join('') : '<tr><td colspan="4" class="text-center text-muted py-4">Tidak ada tujuan manual yang cocok.</td></tr>';
 
+        const info = describePool(pool);
+        const filterToggle = !query && STATE.matchedTargetIds.size > 0 && STATE.matchedTargetIds.size < STATE.targets.length
+            ? (STATE.showAllTargets
+                ? `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:12px;" onclick="SJManualLink.toggleShowAll(false)">Filter sesuai isi SJ (${STATE.matchedTargetIds.size})</button>`
+                : `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:12px;" onclick="SJManualLink.toggleShowAll(true)">Tampilkan semua (${STATE.targets.length})</button>`)
+            : '';
+
         body.innerHTML = `
             <div class="sj-link-panel d-flex align-items-start justify-content-between gap-3 flex-wrap mb-3">
                 <div>
                     <div class="sj-link-label">Surat jalan terpilih</div>
                     <div class="fw-bold sj-link-number" style="font-size:15px;">${esc(pool.noSJ || pool.sjNumber || pool.id)}</div>
-                    <div class="text-muted" style="font-size:12px;">${esc(pool.customer || pool.clientName || '-')} · ${esc(pool.storeDestination || pool.destinations?.[0]?.locationName || '-')}</div>
+                    <div class="text-muted" style="font-size:12px;">${esc(info.header)}</div>
+                    ${info.items ? `<div class="text-muted" style="font-size:11.5px;">${esc(info.items)}</div>` : ''}
                 </div>
                 <div class="text-end" style="font-size:12px;">
                     <span class="sj-link-tag is-linked">Pool</span>
@@ -234,6 +329,7 @@
                 </div>
                 <input type="date" id="sj-manual-link-date" aria-label="Tanggal pengiriman" class="form-control form-control-sm" style="width:145px;height:31px;font-size:12px;" value="${esc(STATE.date)}" onchange="SJManualLink.setDate(this.value)">
                 <span class="text-muted" style="font-size:12px;">${visible.length} tujuan</span>
+                ${filterToggle}
             </div>
             <div class="table-responsive border rounded-3" style="max-height:360px;background:#fff;">
                 <table class="table table-sm align-middle mb-0" style="font-size:12px;">
@@ -259,10 +355,13 @@
         STATE.selected = '';
         STATE.pairs.clear();
         STATE.autoPaired.clear();
+        STATE.matchedTargetIds.clear();
+        STATE.showAllTargets = false;
         STATE.query = '';
         STATE.courier = '';
         STATE.date = todayWib();
         STATE.targets = collectTargets(STATE.date);
+        autoMatchTargets();
         const dateInput = document.getElementById('sj-manual-link-date');
         if (dateInput) dateInput.value = STATE.date;
         const modal = document.getElementById('modal-sj-manual-link');
@@ -299,9 +398,13 @@
         STATE.activePoolId = poolIdOf(poolTrips[0]);
         STATE.pairs.clear();
         STATE.autoPaired.clear();
+        STATE.matchedTargetIds.clear();
+        STATE.showAllTargets = false;
         STATE.query = '';
+        STATE.courier = '';
         STATE.date = todayWib();
         STATE.targets = collectTargets(STATE.date);
+        autoMatchTargets();
         const dateInput = document.getElementById('sj-manual-link-date');
         if (dateInput) dateInput.value = STATE.date;
         render();
@@ -321,9 +424,12 @@
         STATE.selected = '';
         if (STATE.mode === 'bulk') {
             const valid = new Set(STATE.targets.map(row => row.id));
-            for (const [poolId, targetId] of STATE.pairs) if (!valid.has(targetId)) STATE.pairs.delete(poolId);
-            if (!STATE.poolTrips.some(pool => poolIdOf(pool) === STATE.activePoolId)) STATE.activePoolId = STATE.poolTrips.map(poolIdOf).find(id => !STATE.pairs.has(id)) || '';
+            for (const [poolId, targetId] of STATE.pairs) if (!valid.has(targetId)) {
+                STATE.pairs.delete(poolId);
+                STATE.autoPaired.delete(poolId);
+            }
         }
+        autoMatchTargets();
         render();
     }
 
@@ -432,45 +538,32 @@
 
     function setCourier(value) {
         STATE.courier = value || '';
+        autoMatchTargets();
         render();
     }
 
     function autoPair() {
-        if (!STATE.courier) {
-            alert('Pilih kurir terlebih dahulu.');
-            return;
-        }
-        const targets = STATE.targets.filter(row => row.courier === STATE.courier);
-        const pools = STATE.poolTrips.filter(pool => !STATE.pairs.has(poolIdOf(pool)));
-        const matched = links.autoPairs(pools, targets);
-        for (const {pool, target} of matched) {
-            STATE.pairs.set(poolIdOf(pool), target.id);
-            STATE.autoPaired.add(poolIdOf(pool));
-        }
-        STATE.activePoolId = STATE.poolTrips.map(poolIdOf).find(id => !STATE.pairs.has(id)) || '';
+        autoMatchTargets();
         render();
-        const unresolved = pools.length - matched.length;
-        if (unresolved) alert(`${matched.length} SJ cocok. ${unresolved} SJ belum cocok atau memiliki beberapa tujuan. Pilih tujuan manual setelah memeriksa toko, PT, dan alamat.`);
     }
 
     function setActiveSJ(poolId) {
         if (!poolId) return;
-        STATE.pairs.delete(String(poolId));
-        STATE.autoPaired.delete(String(poolId));
         STATE.activePoolId = String(poolId);
         render();
     }
 
     function assignActive(targetId) {
         if (!targetId) return;
-        if (!STATE.activePoolId) {
+        const poolId = STATE.activePoolId || (STATE.poolTrips.length === 1 ? poolIdOf(STATE.poolTrips[0]) : '');
+        if (!poolId) {
             alert('Pilih SJ di bagian atas terlebih dahulu.');
             return;
         }
         const target = STATE.targets.find(row => row.id === targetId);
         if (!target) return;
-        STATE.pairs.set(String(STATE.activePoolId), String(targetId));
-        STATE.autoPaired.delete(String(STATE.activePoolId));
+        STATE.pairs.set(String(poolId), String(targetId));
+        STATE.autoPaired.delete(String(poolId));
         STATE.activePoolId = STATE.poolTrips.map(poolIdOf).find(id => !STATE.pairs.has(id)) || '';
         render();
     }
@@ -495,7 +588,8 @@
             alert('Ada SJ yang dipakai lebih dari satu tujuan. Perbaiki pilihan.');
             return;
         }
-        const mismatches = pairs.filter(({pool, target}) => !links.matches(pool, target));
+        const isContentMatched = (pool, target) => links.matches(pool, target) || (typeof links.matchTargets === 'function' && links.matchTargets(pool, [target]).length > 0);
+        const mismatches = pairs.filter(({pool, target}) => !isContentMatched(pool, target));
         const details = mismatches.map(({pool, target}) => `${pool.noSJ || pool.sjNumber}: ${links.sourceOf(pool).customer} / ${links.sourceOf(pool).store} → ${target.store} (${target.address})`).join('\n');
         if (!confirm(`Tautkan ${pairs.length} SJ ke pengiriman manual?${mismatches.length ? `\n\n${mismatches.length} pasangan berbeda identitas atau belum dapat diverifikasi:\n${details}\n\nPastikan tujuan tersebut benar sebelum melanjutkan.` : ''}\nSJ terkait akan dihapus dari Pool.`)) return;
         STATE.busy = true;
@@ -539,7 +633,8 @@
             return;
         }
         const source = links.sourceOf(STATE.pool);
-        if (!confirm(`Tautkan ${STATE.pool.noSJ || STATE.pool.sjNumber}?\nAsal SJ: ${source.customer} / ${source.store}\nAlamat SJ: ${source.address}\nTujuan: ${target.courier} — ${target.store}\nAlamat tujuan: ${target.address}\n${links.matches(STATE.pool, target) ? '' : 'Identitas berbeda atau belum dapat diverifikasi. Pastikan tujuan benar.\n'}SJ akan dihapus dari Pool.`)) return;
+        const isMatched = links.matches(STATE.pool, target) || (typeof links.matchTargets === 'function' && links.matchTargets(STATE.pool, [target]).length > 0);
+        if (!confirm(`Tautkan ${STATE.pool.noSJ || STATE.pool.sjNumber}?\nAsal SJ: ${source.customer} / ${source.store}\nAlamat SJ: ${source.address}\nTujuan: ${target.courier} — ${target.store}\nAlamat tujuan: ${target.address}\n${isMatched ? '' : 'Identitas berbeda atau belum dapat diverifikasi. Pastikan tujuan benar.\n'}SJ akan dihapus dari Pool.`)) return;
         STATE.busy = true;
         render();
         try {
@@ -560,5 +655,5 @@
         }
     }
 
-    root.SJManualLink = {openByTrip, openBulkFromSelection, setQuery, setDate, selectTarget, setActiveSJ, assignActive, unassignPool, setCourier, autoPair, apply, get state() { return {...STATE}; }};
+    root.SJManualLink = {openByTrip, openBulkFromSelection, setQuery, setDate, selectTarget, setActiveSJ, assignActive, unassignPool, setCourier, autoPair, toggleShowAll, apply, get state() { return {...STATE}; }};
 })(window);

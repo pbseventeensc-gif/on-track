@@ -135,3 +135,42 @@ test('machine master renders clean table with branch filtering and badge status'
     assert.match(tbodyHtml, /SQ IMPALA 5/);
     assert.doesNotMatch(tbodyHtml, /EPSON S80/);
 });
+
+test('machine master saves, edits, and renders speed in m2/jam and 8-hour shift estimate', async () => {
+    const viewContainer = { innerHTML: '' };
+    const { api, elements, data } = setup([]);
+    elements.set('view-machine-master', viewContainer);
+
+    const inputId = { value: '' };
+    const inputCode = { value: 'MSN-DM2-IN-05' };
+    const inputName = { value: 'EPSON S80-2', focus: () => {} };
+    const inputBranch = { value: 'DM 2' };
+    const inputCategory = { value: 'Indoor' };
+    const inputWidth = { value: '1.6m' };
+    const inputSpeed = { value: '12.5' };
+    const inputStatus = { value: 'active' };
+    const inputNotes = { value: 'High-res sticker indoor' };
+    const previewShift = { value: '-' };
+
+    elements.set('machine-editor', { showModal: () => {}, close: () => {} });
+    elements.set('machine-edit-id', inputId);
+    elements.set('machine-code', inputCode);
+    elements.set('machine-name', inputName);
+    elements.set('machine-branch', inputBranch);
+    elements.set('machine-category', inputCategory);
+    elements.set('machine-width', inputWidth);
+    elements.set('machine-speed', inputSpeed);
+    elements.set('machine-status', inputStatus);
+    elements.set('machine-notes', inputNotes);
+    elements.set('machine-speed-shift-preview', previewShift);
+
+    await api.save();
+    const stored = JSON.parse(data.get('wtrack_machines_v1'));
+    assert.equal(stored[0].speedM2PerHour, 12.5);
+    assert.match(viewContainer.innerHTML, /12\.5 m²\/jam/);
+    assert.match(viewContainer.innerHTML, /100 m²\/shift/);
+
+    api.edit(stored[0].id);
+    assert.equal(inputSpeed.value, '12.5');
+    assert.equal(previewShift.value, '100 m² / shift (8 jam)');
+});

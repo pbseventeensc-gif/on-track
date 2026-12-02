@@ -987,6 +987,12 @@ body {
     button[title="Logout"] span { display: none !important; }
     button[title="Logout"] { padding: 8px 10px !important; }
     .profile-info { max-width: 90px !important; }
+    /* Header must fit 360-414px phones: title truncates, branch picker compacts. */
+    .top-header > .min-w-0 { min-width: 0 !important; gap: 8px !important; }
+    #branch-selector-wrapper { margin-right: 0 !important; }
+    #header-branch-filter,
+    #branch-selector-wrapper .wtrack-custom-select-trigger { min-width: 0 !important; width: 92px !important; }
+    .lang-switcher { padding: 4px 0 !important; gap: 4px !important; }
     .table-responsive { border-radius: 8px !important; }
     .client-checkbox { width: 18px !important; height: 18px !important; }
 }
@@ -1772,30 +1778,101 @@ table th,
     box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
 }
 .dispatch-btn-modern:hover {
-    background: #1550B8;
-    border-color: #1550B8;
+    background: #B05500;
+    border-color: #B05500;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(23, 92, 211, 0.25) !important;
+    box-shadow: 0 4px 12px rgba(204, 97, 0, 0.25) !important;
 }
 
-/* Unified Wellen Action Button for Import & Export */
-.btn-wellen-action {
-    background-color: #175CD3 !important;
-    border: 1px solid #175CD3 !important;
+/* Unified Wellen Action Button — #CC6100 across all buttons */
+.btn-wellen-action,
+.btn-primary,
+.btn-outline-primary,
+.btn-success,
+.btn-outline-success,
+.btn-info,
+.btn-outline-info,
+.btn-warning,
+.btn-outline-warning,
+.btn-danger,
+.btn-outline-danger,
+.btn-secondary,
+.btn-outline-secondary,
+.btn-dark,
+.btn-outline-dark,
+.btn-light,
+.btn-folder-browse,
+.dispatch-btn-modern,
+.aerotrack-pill-btn {
+    background-color: #CC6100 !important;
+    border: 1px solid #CC6100 !important;
     color: #ffffff !important;
     box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
-    font-weight: 500 !important;
+    font-weight: 600 !important;
     transition: all 0.15s ease-in-out;
 }
-.btn-wellen-action:hover {
-    background-color: #1550B8 !important;
-    border-color: #1550B8 !important;
+.btn-wellen-action:hover,
+.btn-primary:hover,
+.btn-outline-primary:hover,
+.btn-success:hover,
+.btn-outline-success:hover,
+.btn-info:hover,
+.btn-outline-info:hover,
+.btn-warning:hover,
+.btn-outline-warning:hover,
+.btn-danger:hover,
+.btn-outline-danger:hover,
+.btn-secondary:hover,
+.btn-outline-secondary:hover,
+.btn-dark:hover,
+.btn-outline-dark:hover,
+.btn-light:hover,
+.btn-folder-browse:hover,
+.dispatch-btn-modern:hover,
+.aerotrack-pill-btn:hover {
+    background-color: #B05500 !important;
+    border-color: #B05500 !important;
     color: #ffffff !important;
-    box-shadow: 0 4px 10px rgba(23, 92, 211, 0.22) !important;
+    box-shadow: 0 4px 10px rgba(204, 97, 0, 0.24) !important;
     transform: translateY(-1px);
 }
+.btn-wellen-action:active,
+.btn-primary:active,
+.btn-outline-primary:active,
+.btn-success:active,
+.btn-danger:active,
+.btn-secondary:active,
+.btn-dark:active,
+.btn-light:active,
+.btn-folder-browse:active,
+.dispatch-btn-modern:active,
+.aerotrack-pill-btn:active {
+    background-color: #8F4400 !important;
+    border-color: #8F4400 !important;
+    color: #ffffff !important;
+}
 .btn-wellen-action i,
-.btn-wellen-action span {
+.btn-wellen-action span,
+.btn-primary i,
+.btn-primary span,
+.btn-outline-primary i,
+.btn-outline-primary span,
+.btn-success i,
+.btn-success span,
+.btn-danger i,
+.btn-danger span,
+.btn-outline-danger i,
+.btn-outline-danger span,
+.btn-secondary i,
+.btn-secondary span,
+.btn-light i,
+.btn-light span,
+.btn-folder-browse i,
+.btn-folder-browse span,
+.dispatch-btn-modern i,
+.dispatch-btn-modern span,
+.aerotrack-pill-btn i,
+.aerotrack-pill-btn span {
     color: #ffffff !important;
 }
 @keyframes dispatchPulse {
@@ -2142,9 +2219,165 @@ table th,
 
 /* Wellen accents distinguish loading and table headings in manual linking. */
 #modal-sj-manual-link .spinner-border { color: var(--primary, #FF471D) !important; }
+
+/* Scrollable internal table containers with sticky headers */
+.table-responsive,
+.mm-table-scroll {
+    overflow: auto !important;
+    max-height: 62vh;
+    overscroll-behavior: contain;
+}
+.modal .table-responsive {
+    max-height: 460px;
+}
+.table-responsive thead th,
+.mm-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: #F9FAFB !important;
+    color: #98A2B3 !important;
+    font-family: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.44px !important;
+    text-transform: uppercase;
+    padding: 10px 14px !important;
+    white-space: nowrap;
+    box-shadow: inset 0 -1px 0 #EAECF0;
+}
+.table-responsive tbody td,
+.mm-table-scroll tbody td {
+    font-family: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    color: #344054;
+    padding: 10px 14px;
+    vertical-align: middle;
+    border-bottom: 1px solid #EAECF0;
+    font-variant-numeric: tabular-nums;
+}
+.table-responsive tbody tr:hover,
+.mm-table-scroll tbody tr:hover {
+    background-color: #F9FAFB;
+}
+.table-responsive::-webkit-scrollbar,
+.mm-table-scroll::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+}
+.table-responsive::-webkit-scrollbar-thumb,
+.mm-table-scroll::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
 #modal-sj-manual-link .table thead th {
     background: #F2F4F7;
     color: #344054;
     font-weight: 600;
     border-bottom: 2px solid #D0D5DD;
+}
+
+/* Bulk SJ Card Buttons — Blue theme & icon-only delete */
+.btn-bulk-sj-blue {
+    background-color: #2563EB !important;
+    border: 1px solid #2563EB !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18);
+    transition: all 0.15s ease-in-out;
+}
+.btn-bulk-sj-blue:hover {
+    background-color: #1D4ED8 !important;
+    border-color: #1D4ED8 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.28) !important;
+    transform: translateY(-1px);
+}
+.btn-bulk-sj-blue:active {
+    background-color: #1E40AF !important;
+    border-color: #1E40AF !important;
+    color: #ffffff !important;
+}
+.btn-bulk-sj-blue i,
+.btn-bulk-sj-blue span {
+    color: #ffffff !important;
+}
+
+.btn-bulk-sj-delete {
+    width: 24px;
+    height: 24px;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px !important;
+    background-color: #EFF6FF !important;
+    border: 1px solid #BFDBFE !important;
+    color: #2563EB !important;
+    transition: all 0.15s ease-in-out;
+}
+.btn-bulk-sj-delete i {
+    font-size: 0.72rem;
+    color: #2563EB !important;
+}
+.btn-bulk-sj-delete:hover {
+    background-color: #2563EB !important;
+    border-color: #2563EB !important;
+    color: #ffffff !important;
+}
+.btn-bulk-sj-delete:hover i {
+    color: #ffffff !important;
+}
+
+/* ===== SJ Pool Monochrome Animated Icon-Only Actions ===== */
+.pool-icon-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px;
+    color: #4b5563 !important;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: none !important;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pool-icon-btn i {
+    display: inline-block;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pool-icon-btn:hover {
+    background: rgba(17, 24, 39, 0.06) !important;
+    color: #111827 !important;
+    transform: translateY(-1px);
+}
+.pool-icon-btn:active {
+    transform: scale(0.92);
+}
+.pool-icon-btn.pool-icon-clock:hover i {
+    transform: rotate(-22deg) scale(1.1);
+}
+.pool-icon-btn.pool-icon-check:hover i {
+    transform: scale(1.16);
+}
+.pool-icon-btn.pool-icon-link:hover i {
+    transform: rotate(-18deg) scale(1.12);
+}
+.pool-icon-btn.pool-icon-view:hover i {
+    transform: scale(1.14);
+}
+.pool-icon-btn.pool-icon-trash:hover i {
+    animation: poolTrashWiggle 0.32s ease;
+}
+@keyframes poolTrashWiggle {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-10deg) scale(1.08); }
+    65% { transform: rotate(10deg) scale(1.08); }
 }

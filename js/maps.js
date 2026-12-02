@@ -203,6 +203,25 @@ function initMaps() {
     }
 }
 
+function matchesFocusedDriver(focusedId, candidateId) {
+    if (!focusedId) return true;
+    if (!candidateId) return false;
+    if (candidateId === focusedId) return true;
+    const normFocused = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(focusedId, '') : null;
+    const normCandidate = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(candidateId, '') : null;
+    const focusedCanon = normFocused?.canonicalId || String(focusedId).toLowerCase();
+    const candidateCanon = normCandidate?.canonicalId || String(candidateId).toLowerCase();
+    return candidateCanon === focusedCanon || candidateId === focusedCanon || focusedId === candidateCanon;
+}
+window.matchesFocusedDriver = matchesFocusedDriver;
+
+function getActiveTrackingMap() {
+    const activeView = document.querySelector('.view-section.active')?.id;
+    if (activeView === 'view-monitor') return window.mapMonitor || window.map;
+    if (activeView === 'view-dashboard') return window.map || window.mapMonitor;
+    return window.mapMonitor || window.map;
+}
+
 // Driver Focus Mode: Focus single driver and hide other markers
 function setFocusedDriver(driverId) {
     if (!driverId) return;
@@ -215,14 +234,13 @@ function setFocusedDriver(driverId) {
         ? registeredUsers[driverId]
         : (norm?.displayName || (typeof getCourierDisplayName === 'function' ? getCourierDisplayName(driverId) : driverId));
 
-    const targetMap = window.mapMonitor || window.map;
+    const targetMap = getActiveTrackingMap();
 
     // Determine coordinate of the focused personil
     let targetPos = null;
     if (typeof currentOnlineCouriers !== 'undefined') {
         for (const k in currentOnlineCouriers) {
-            const kNorm = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(k, '') : null;
-            if (k === driverId || k === canonId || (kNorm && kNorm.canonicalId === canonId)) {
+            if (matchesFocusedDriver(driverId, k)) {
                 const c = currentOnlineCouriers[k];
                 if (c && c.lat && c.lng) {
                     targetPos = [parseFloat(c.lat), parseFloat(c.lng)];
@@ -234,8 +252,7 @@ function setFocusedDriver(driverId) {
 
     if (!targetPos && typeof allCurrentTrips !== 'undefined') {
         const t = allCurrentTrips.find(x => {
-            const tNorm = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(x.courierId, '') : null;
-            return (x.courierId === driverId || x.courierId === canonId || (tNorm && tNorm.canonicalId === canonId)) && x.destinations && x.destinations.length > 0;
+            return matchesFocusedDriver(driverId, x.courierId) && x.destinations && x.destinations.length > 0;
         });
         if (t && t.destinations[0]) {
             const d = t.destinations[0];
@@ -262,7 +279,7 @@ function resetDriverFocus() {
     const banner = document.getElementById('map-focus-indicator');
     if (banner) banner.remove();
 
-    const targetMap = window.mapMonitor || window.map;
+    const targetMap = getActiveTrackingMap();
     if (targetMap) {
         targetMap.setView([-6.2088, 106.8456], 12);
     }
@@ -274,11 +291,18 @@ function resetDriverFocus() {
 }
 
 function renderMapFocusControl(driverName) {
-    let indicator = document.getElementById('map-focus-indicator');
-    if (!indicator) {
-        const mapContainer = document.getElementById('map-monitor') || document.getElementById('map');
-        if (!mapContainer) return;
+    const activeView = document.querySelector('.view-section.active')?.id;
+    const mapContainer = activeView === 'view-dashboard'
+        ? (document.getElementById('map') || document.getElementById('map-monitor'))
+        : (document.getElementById('map-monitor') || document.getElementById('map'));
+    if (!mapContainer) return;
 
+    let indicator = document.getElementById('map-focus-indicator');
+    if (indicator && indicator.parentElement !== mapContainer) {
+        indicator.remove();
+        indicator = null;
+    }
+    if (!indicator) {
         // Ensure relative positioning
         if (getComputedStyle(mapContainer).position === 'static') {
             mapContainer.style.position = 'relative';
@@ -314,7 +338,7 @@ function updateMapMarkers(filter = "") {
             if (typeof isCourierInActiveBranch === 'function' && !isCourierInActiveBranch(id)) continue;
 
             // DRIVER FOCUS MODE: If a driver is focused, hide all other drivers/couriers
-            if (window.focusedDriverId && window.focusedDriverId !== id) {
+            if (window.focusedDriverId && !matchesFocusedDriver(window.focusedDriverId, id)) {
                 continue;
             }
 
@@ -339,10 +363,11 @@ function updateMapMarkers(filter = "") {
 
             let liveIconHtml = '';
             if (livePhotoUrl) {
+                const fallbackAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name || id)}&background=0f172a&color=fff&bold=true`;
                 liveIconHtml = `
                     <div style="position:relative; width:34px; height:34px; cursor:pointer;" title="Kurir: ${name}">
                         <div style="width:34px; height:34px; border-radius:50%; border:2.5px solid #ffffff; box-shadow:0 0 10px ${color}, 0 2px 6px rgba(0,0,0,0.3); overflow:hidden; background:#ffffff;">
-                            <img src="${livePhotoUrl}" style="width:100%; height:100%; object-fit:cover;" alt="${name}">
+                            <img src="${livePhotoUrl}" onerror="this.onerror=null;this.src='${fallbackAvatar}';" style="width:100%; height:100%; object-fit:cover;" alt="${name}">
                         </div>
                         <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#10B981; border:2px solid #fff;"></span>
                     </div>
@@ -442,15 +467,8 @@ function updateMapMarkers(filter = "") {
             if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
 
             // DRIVER FOCUS MODE: If a driver is focused, hide all destination stops for other drivers/couriers
-            if (window.focusedDriverId) {
-                const normFocused = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(window.focusedDriverId, '') : null;
-                const focusedCanon = normFocused?.canonicalId || window.focusedDriverId.toLowerCase();
-                const thisNorm = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(t.courierId, '') : null;
-                const thisCanon = thisNorm?.canonicalId || t.courierId.toLowerCase();
-
-                if (thisCanon !== focusedCanon && t.courierId !== window.focusedDriverId) {
-                    return;
-                }
+            if (window.focusedDriverId && !matchesFocusedDriver(window.focusedDriverId, t.courierId)) {
+                return;
             }
 
             const cName = (typeof registeredUsers !== 'undefined' && registeredUsers[t.courierId])
