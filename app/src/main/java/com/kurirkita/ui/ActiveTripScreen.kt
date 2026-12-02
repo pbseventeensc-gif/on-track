@@ -472,9 +472,19 @@ private fun checkLocationAndExecute(
         onValid()
         return
     }
+    val ageMs = System.currentTimeMillis() - loc.time
+    if (loc.time > 0L && ageMs > 60_000L) {
+        Toast.makeText(context, "Lokasi GPS sudah usang. Tunggu sinyal GPS terbaru lalu coba lagi.", Toast.LENGTH_LONG).show()
+        return
+    }
     val res = FloatArray(1)
     Location.distanceBetween(loc.latitude, loc.longitude, targetLat, targetLng, res)
-    val effectiveDistance = if (loc.hasAccuracy()) maxOf(0f, res[0] - loc.accuracy) else res[0]
+    if (loc.hasAccuracy() && loc.accuracy > 150f && res[0] > radius) {
+        Toast.makeText(context, "Sinyal GPS terlalu lemah (±%.0f m). Pindah ke area terbuka lalu coba lagi.".format(loc.accuracy), Toast.LENGTH_LONG).show()
+        return
+    }
+    val tolerance = if (loc.hasAccuracy()) minOf(30f, maxOf(0f, loc.accuracy)) else 0f
+    val effectiveDistance = maxOf(0f, res[0] - tolerance)
     if (effectiveDistance > radius) {
         Toast.makeText(context, "Terlalu Jauh dari Lokasi! Jarak: %.0f m (Maks %.0f m)".format(res[0], radius), Toast.LENGTH_LONG).show()
     } else {

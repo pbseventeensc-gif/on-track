@@ -2496,6 +2496,7 @@
         return `${origin}/api/proof-photo?id=${encodeURIComponent(photoRef.id)}`;
     }
 
+    let gpsConfigSyncedFromServer = false;
     function initAdminTrackingConfigListener() {
         if (!firestoreDb) return;
         try {
@@ -2503,19 +2504,9 @@
                 if (doc.exists) {
                     const data = doc.data();
                     const r = parseFloat(data.geofenceRadius || data.radius || data.minDistance);
-                    if (r && !isNaN(r)) {
+                    if (r && !isNaN(r) && r > 0) {
                         gpsConfig.radius = r;
-                        updateGpsUi();
-                    }
-                }
-            }, err => {});
-
-            firestoreDb.collection('config').doc('app_status').onSnapshot(doc => {
-                if (doc.exists) {
-                    const data = doc.data();
-                    const r = parseFloat(data.radius || data.geofenceRadius);
-                    if (r && !isNaN(r)) {
-                        gpsConfig.radius = r;
+                        gpsConfigSyncedFromServer = true;
                         updateGpsUi();
                     }
                 }
@@ -3174,12 +3165,111 @@
         showToast("Anda telah berhasil keluar dari akun.");
     }
 
-    // GPS State: Radius ditentukan oleh Admin Web, Kurir hanya menerima setting
+    // GPS State: Radius ditentukan oleh Admin Web (config/tracking.geofenceRadius), default 200m
     let gpsConfig = {
         active: true,
-        radius: 100,
+        radius: 200,
         coords: { lat: -6.2088, lng: 106.8456 }
     };
+
+    function calcHaversineMeters(lat1, lng1, lat2, lng2) {
+        const toRad = d => (d * Math.PI) / 180;
+        const R = 6371000;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    async function getActiveGeofenceRadiusMeters() {
+        if (firestoreDb && !gpsConfigSyncedFromServer) {
+            try {
+                const snap = await firestoreDb.collection('config').doc('tracking').get();
+                if (snap.exists) {
+                    const data = snap.data() || {};
+                    const r = parseFloat(data.geofenceRadius || data.radius || data.minDistance);
+                    if (r && !isNaN(r) && r > 0) {
+                        gpsConfig.radius = r;
+                        gpsConfigSyncedFromServer = true;
+                    }
+                }
+            } catch (e) {}
+        }
+        const r = parseFloat(gpsConfig.radius);
+        return Number.isFinite(r) && r > 0 ? r : 200;
+    }
+
+    function getFreshCourierPosition() {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                reject(new Error('Perangkat tidak mendukung GPS.'));
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    resolve(pos);
+                },
+                err => {
+                    const msg = err && err.code === 1
+                        ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
+                        : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
+                    reject(new Error(msg));
+                },
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+            );
+        });
+    }
+
+    async function validateCourierPhotoRadius(shipmentId) {
+        const target = masterShipments.find(s => s.id === shipmentId);
+        if (!target) return { ok: true, skipped: 'no_target' };
+        const tLat = parseFloat(target.latitude ?? target.lat);
+        const tLng = parseFloat(target.longitude ?? target.lng);
+        if (!Number.isFinite(tLat) || !Number.isFinite(tLng) || (tLat === 0 && tLng === 0)) {
+            return { ok: true, skipped: 'no_coords' };
+        }
+        const radius = await getActiveGeofenceRadiusMeters();
+        let pos;
+        try {
+            pos = await getFreshCourierPosition();
+        } catch (err) {
+            return { ok: false, error: err.message || 'Aktifkan GPS HP terlebih dahulu sebelum mengambil foto.' };
+        }
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
+        const dist = calcHaversineMeters(lat, lng, tLat, tLng);
+        if (acc > 150 && dist > radius) {
+            return {
+                ok: false,
+                error: `Sinyal GPS terlalu lemah (±${Math.round(acc)} m). Pindah ke area terbuka lalu coba lagi.`,
+                distanceMeters: Math.round(dist),
+                radiusMeters: Math.round(radius),
+                accuracy: Math.round(acc)
+            };
+        }
+        const tolerance = Math.min(30, Math.max(0, acc));
+        const effectiveDist = Math.max(0, dist - tolerance);
+        if (effectiveDist > radius) {
+            return {
+                ok: false,
+                error: `Terlalu jauh dari titik tujuan! Jarak Anda ±${Math.round(dist)} m (maksimal ${Math.round(radius)} m).`,
+                distanceMeters: Math.round(dist),
+                radiusMeters: Math.round(radius),
+                accuracy: Math.round(acc)
+            };
+        }
+        return {
+            ok: true,
+            lat,
+            lng,
+            accuracy: Math.round(acc),
+            distanceMeters: Math.round(dist),
+            radiusMeters: Math.round(radius)
+        };
+    }
 
     function formatRadiusLabel(r) {
         if (!r || isNaN(r)) return '100m';
@@ -4451,6 +4541,17 @@
     let proofCameraFacing = 'environment';
 
     async function openCameraCapture(previewId, boxId, inputId) {
+        const activeShipmentId = (previewId && previewId.includes('pending'))
+            ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
+            : currentUploadTripId;
+        if (activeShipmentId) {
+            showToast("Memeriksa lokasi GPS…");
+            const check = await validateCourierPhotoRadius(activeShipmentId);
+            if (!check.ok) {
+                showProofSaveError(check.error);
+                return;
+            }
+        }
         activeCameraTarget = { previewId, boxId, inputId };
 
         // Jika kamera WebRTC tersedia, buka viewfinder kamera langsung agar 100% jalan di semua HP Android & Browser
@@ -4764,6 +4865,18 @@
     async function handleImageSelection(event, previewId, boxId) {
         const file = event.target.files && event.target.files[0];
         if (file) {
+            const activeShipmentId = (previewId && previewId.includes('pending'))
+                ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
+                : currentUploadTripId;
+            if (activeShipmentId) {
+                showToast("Memeriksa lokasi GPS…");
+                const check = await validateCourierPhotoRadius(activeShipmentId);
+                if (!check.ok) {
+                    event.target.value = '';
+                    showProofSaveError(check.error);
+                    return;
+                }
+            }
             showToast("Mengompresi foto...");
             const compressed = await compressImageFileToDataUrl(file, 1000, 0.65);
             applyCapturedPhotoDataUrl(compressed, previewId, boxId);
@@ -4810,8 +4923,14 @@
         }
         const target = {...storedTarget, noSJ: sjNumber ? '#' + sjNumber : '-'};
         if (!finalSJPhoto && !finalBarangPhoto) { showProofSaveError('Unggah minimal satu foto bukti untuk pengiriman ini.'); return; }
-        const delivery = {tripId: target.rootTripId || target.id, deliveryId: target.deliveryId || '', stopIndex: target.stopIndex || 1, sjNumber};
         const status = document.getElementById('proof-save-status');
+        if (status) { status.textContent = 'Memverifikasi jarak GPS dengan titik tujuan…'; status.className = 'small mb-2 text-muted'; }
+        const radiusCheck = await validateCourierPhotoRadius(uploadShipmentId);
+        if (!radiusCheck.ok) {
+            showProofSaveError(radiusCheck.error);
+            return;
+        }
+        const delivery = {tripId: target.rootTripId || target.id, deliveryId: target.deliveryId || '', stopIndex: target.stopIndex || 1, sjNumber};
         if (status) { status.textContent = 'Menyimpan foto dan status pengiriman…'; status.className = 'small mb-2 text-muted'; }
 
         const btnSubmit = document.querySelector('#uploadCompleteModal .btn-brand-primary');
@@ -5147,6 +5266,6 @@
 </script>
 <script src="js/courier_route.js?v=20261114.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="35be0d67640857b4"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="1f177fa92bb608e1"></script>
 </body>
 </html>
