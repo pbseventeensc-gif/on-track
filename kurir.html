@@ -29,7 +29,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
     <script src="js/browser_session.js?v=20261118.1"></script>
-    <script src="js/courier_web.js?v=20261126.1"></script>
+    <script src="js/courier_web.js?v=20261203.1"></script>
 
     <style>
         :root {
@@ -1885,7 +1885,7 @@
         // Kurir Motor (12 Personil)
         { canonicalId: 'ahmad', loginEmail: "ahmadmotor03@gmail.com", displayName: 'Ahmad', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', avatar: 'assets/couriers/Ahmad.jpeg', tokens: ['ahmad', 'akhmad', 'ahmadmotor03', 'ahmadmotor3', 'akhmadmotor03', 'akhmadmotor3', 'motor03', 'motor3'] },
         { canonicalId: 'beto', loginEmail: "betomotor99@gmail.com", displayName: 'Beto', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'l6fLsN7ijQdq5m2tcUs2xpmMFv63', avatar: 'assets/couriers/Beto.jpeg', tokens: ['beto', 'betomotor99'] },
-        { canonicalId: 'eri', loginEmail: "erimotor04@gmail.com", displayName: 'Eri', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2', avatar: 'assets/couriers/Eri.jpeg', tokens: ['eri', 'erimotor04', 'erimotor4', 'ckrwb'] },
+        { canonicalId: 'eri', loginEmail: "erimotor04@gmail.com", displayName: 'Eri', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2', avatar: 'assets/couriers/Eri.jpeg', tokens: ['eri', 'erimotor', 'erimotor04', 'erimotor4', 'ckrwb'] },
         { canonicalId: 'irfan', loginEmail: "irfanmotor05@gmail.com", displayName: 'Irfan', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'gQyw0Ot9pWY9DuWugNK7IpwaM352', avatar: 'assets/couriers/Irfan.jpeg', tokens: ['irfan', 'irfanmotor05', 'irfanmotor5', 'gqyw0'] },
         { canonicalId: 'baihaqi', loginEmail: "muhamadbayhaqi0@gmail.com", displayName: 'Baihaqi', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'xONhqVSNSYcEcGCZyW2cLGJWQt92', avatar: 'assets/couriers/Baykaqi.jpeg', tokens: ['baihaqi', 'baikaqi', 'bayhaqi', 'baykaqi', 'muhamadbayhaqi0', 'xonh'] },
         { canonicalId: 'haris', loginEmail: "harismotor02@gmail.com", displayName: 'Haris', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'uWA0dLFxj0MsGe3YXHuvHjg1GZs1', avatar: 'assets/couriers/Haris.jpeg', tokens: ['haris', 'harismotor02', 'harismotor2', 'uwa0d'] },
@@ -1938,7 +1938,7 @@
                     authUid: cleanUid || m.defaultUid,
                     canonicalId: m.canonicalId,
                     name: m.displayName,
-                    email: cleanInput.includes('@') ? cleanInput : `${m.canonicalId}@gmail.com`,
+                    email: cleanInput.includes('@') ? cleanInput : (m.loginEmail || `${m.canonicalId}@gmail.com`),
                     avatar: m.avatar,
                     role: m.role,
                     vehicleType: m.vehicleType
@@ -1956,7 +1956,7 @@
                     authUid: cleanUid || m.defaultUid,
                     canonicalId: m.canonicalId,
                     name: m.displayName,
-                    email: cleanInput.includes('@') ? cleanInput : `${m.canonicalId}@gmail.com`,
+                    email: cleanInput.includes('@') ? cleanInput : (m.loginEmail || `${m.canonicalId}@gmail.com`),
                     avatar: m.avatar,
                     role: m.role,
                     vehicleType: m.vehicleType
@@ -1977,7 +1977,7 @@
                     authUid: cleanUid || m.defaultUid,
                     canonicalId: m.canonicalId,
                     name: m.displayName,
-                    email: cleanInput.includes('@') ? cleanInput : `${m.canonicalId}@gmail.com`,
+                    email: cleanInput.includes('@') ? cleanInput : (m.loginEmail || `${m.canonicalId}@gmail.com`),
                     avatar: m.avatar,
                     role: m.role,
                     vehicleType: m.vehicleType
@@ -2384,6 +2384,10 @@
     let tripsSubscriptionKey = '';
     let courierAuthResolved = false;
     let courierAuthRestoreTimer = null;
+    let courierAuthenticated = false;
+    let courierManualLogout = false;
+    let courierAuthBootSettled = false;
+    let courierAuthNullSettleTimer = null;
     function setAuthRestoringState(active) {
         if (typeof window !== 'undefined') window.__wtrackAuthRestoring = !!active;
         try {
@@ -2408,13 +2412,44 @@
                 firebase.initializeApp(firebaseConfig, 'wtrack-courier');
             if (firebase.auth) {
                 const authInst = firebase.auth(typeof firebase.app === 'function' ? firebase.app('wtrack-courier') : undefined);
-                window.BrowserSession?.prepare(authInst);
-                authInst.onAuthStateChanged(user => {
+                const authBootPromise = Promise.resolve(typeof window !== 'undefined' ? window.BrowserSession?.prepare(authInst) : undefined)
+                    .catch(() => false)
+                    .then(() => (typeof authInst.authStateReady === 'function' ? authInst.authStateReady().catch(() => {}) : undefined))
+                    .finally(() => { courierAuthBootSettled = true; });
+                const clearAuthTimers = () => {
+                    if (courierAuthNullSettleTimer && typeof clearTimeout === 'function') {
+                        clearTimeout(courierAuthNullSettleTimer);
+                    }
+                    courierAuthNullSettleTimer = null;
+                    if (courierAuthRestoreTimer && typeof clearTimeout === 'function') {
+                        clearTimeout(courierAuthRestoreTimer);
+                    }
+                    courierAuthRestoreTimer = null;
+                };
+                const finalizeSignedOutState = () => {
+                    clearAuthTimers();
                     courierAuthResolved = true;
-                    if (courierAuthRestoreTimer) { clearTimeout(courierAuthRestoreTimer); courierAuthRestoreTimer = null; }
                     setAuthRestoringState(false);
+                    if (typeof window !== 'undefined' && window.CourierWeb?.scoped) {
+                        window.CourierWeb.stop();
+                        courierAuthenticated = false;
+                        currentCourier = null;
+                        try { tripsUnsubscribe?.(); } catch (_) {}
+                        tripsUnsubscribe = null; tripsSubscriptionKey = ''; masterShipments = [];
+                        navigateToScreen('login');
+                        return;
+                    }
+                    courierAuthenticated = false;
+                    navigateToScreen('login');
+                };
+                const restoreAuthenticatedUser = user => {
+                    clearAuthTimers();
+                    courierAuthResolved = true;
+                    setAuthRestoringState(false);
+                    courierManualLogout = false;
                     if ((typeof window !== 'undefined' && window.CourierWeb?.scoped) && !window.CourierWeb.allows(user)) {
                         window.CourierWeb.stop();
+                        courierAuthenticated = false;
                         currentCourier = null;
                         try { tripsUnsubscribe?.(); } catch (_) {}
                         tripsUnsubscribe = null; tripsSubscriptionKey = ''; masterShipments = [];
@@ -2422,19 +2457,74 @@
                         if (user && !user.isAnonymous) showToast(`Tautan ini khusus ${window.CourierWeb.account?.email || 'erimotor04@gmail.com'}. Masuk dengan akun ${window.CourierWeb.account?.name || 'Eri'}.`);
                         return;
                     }
-                    if (user && !user.isAnonymous) {
-                        const prof = resolveCourierProfile(user.email || user.displayName || user.uid, user.uid);
-                        if (prof && prof.canonicalId) {
-                            const activeScreenId = document.querySelector?.('.app-screen.active')?.id || '';
-                            const alreadySignedIn = currentCourier && (currentCourier.authUid === user.uid || currentCourier.uid === user.uid) && activeScreenId && activeScreenId !== 'screen-login';
-                            completeCourierLogin(prof, true, { silent: alreadySignedIn, keepScreen: alreadySignedIn });
-                        }
-                    } else if (!user) {
-                        if (!currentCourier) navigateToScreen('login');
-                        authInst.signInAnonymously().catch(() => {});
-                    } else if (user.isAnonymous) {
-                        if (!currentCourier) navigateToScreen('login');
+                    const emailHint = user.email || user.providerData?.[0]?.email || user.displayName || user.uid;
+                    const prof = resolveCourierProfile(emailHint, user.uid);
+                    if (prof && prof.canonicalId) {
+                        const activeScreenId = document.querySelector?.('.app-screen.active')?.id || '';
+                        const alreadySignedIn = courierAuthenticated && currentCourier && (currentCourier.authUid === user.uid || currentCourier.uid === user.uid) && activeScreenId && activeScreenId !== 'screen-login';
+                        let shouldKeep = true;
+                        try { shouldKeep = localStorage.getItem('wtrack_keep_signed_in') !== 'false'; } catch (_) {}
+                        completeCourierLogin(prof, shouldKeep, { silent: alreadySignedIn, keepScreen: alreadySignedIn });
                     }
+                };
+                authInst.onAuthStateChanged(user => {
+                    if (user && !user.isAnonymous) {
+                        restoreAuthenticatedUser(user);
+                        return;
+                    }
+                    // Never sign in anonymously: it overwrites persisted courier sessions in IndexedDB/localStorage.
+                    if (courierManualLogout) {
+                        finalizeSignedOutState();
+                        return;
+                    }
+                    if (courierAuthenticated) {
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                            return;
+                        }
+                        if (!courierAuthNullSettleTimer && typeof setTimeout === 'function') {
+                            authBootPromise.then(() => {
+                                if (courierManualLogout || courierAuthNullSettleTimer) return;
+                                courierAuthNullSettleTimer = setTimeout(() => {
+                                    courierAuthNullSettleTimer = null;
+                                    if (courierManualLogout) return;
+                                    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+                                    const latest = authInst.currentUser;
+                                    if (latest && !latest.isAnonymous) {
+                                        restoreAuthenticatedUser(latest);
+                                    } else {
+                                        finalizeSignedOutState();
+                                    }
+                                }, 1200);
+                            });
+                        }
+                        return;
+                    }
+                    const hasHint = typeof hasSavedCourierHint === 'function' && hasSavedCourierHint();
+                    if (hasHint) {
+                        setAuthRestoringState(true);
+                        if (!courierAuthNullSettleTimer && typeof setTimeout === 'function') {
+                            authBootPromise.then(() => {
+                                if (courierAuthenticated || courierManualLogout || courierAuthNullSettleTimer) return;
+                                const immediate = authInst.currentUser;
+                                if (immediate && !immediate.isAnonymous) {
+                                    restoreAuthenticatedUser(immediate);
+                                    return;
+                                }
+                                courierAuthNullSettleTimer = setTimeout(() => {
+                                    courierAuthNullSettleTimer = null;
+                                    if (courierAuthenticated || courierManualLogout) return;
+                                    const latest = authInst.currentUser;
+                                    if (latest && !latest.isAnonymous) {
+                                        restoreAuthenticatedUser(latest);
+                                    } else {
+                                        finalizeSignedOutState();
+                                    }
+                                }, 1500);
+                            });
+                        }
+                        return;
+                    }
+                    finalizeSignedOutState();
                 });
             }
             firebase.auth?.(typeof firebase.app === 'function' ? firebase.app('wtrack-courier') : undefined).onAuthStateChanged(() => window.FleetService?.connectCourier());
@@ -2998,7 +3088,15 @@
             const raw = localStorage.getItem('wtrack_saved_courier');
             if (!raw) return false;
             const parsed = JSON.parse(raw);
-            return !!(parsed && (parsed.authUid || parsed.uid || parsed.id || parsed.canonicalId));
+            if (!parsed || !(parsed.authUid || parsed.uid || parsed.id || parsed.canonicalId)) return false;
+            if (typeof window !== 'undefined' && window.CourierWeb?.scoped && window.CourierWeb.account) {
+                const target = window.CourierWeb.account;
+                const savedEmail = String(parsed.email || '').trim().toLowerCase();
+                return parsed.authUid === target.uid || parsed.uid === target.uid || parsed.id === target.uid ||
+                    String(parsed.canonicalId || '').toLowerCase() === String(target.id || '').toLowerCase() ||
+                    (!!savedEmail && savedEmail === String(target.email || '').toLowerCase());
+            }
+            return true;
         } catch (_) {
             return false;
         }
@@ -3028,6 +3126,10 @@
                         vehicleType: (resolved && resolved.vehicleType) || parsed.vehicleType,
                         avatar: officialAvatar || (resolved && resolved.avatar) || parsed.avatar
                     };
+                    if (typeof courierAuthenticated !== 'undefined') {
+                        courierAuthenticated = true;
+                        courierManualLogout = false;
+                    }
 
                     // Persist updated profile & official photo so future loads immediately have the latest photo
                     try {
@@ -3047,9 +3149,20 @@
             profile.avatar = officialAvatar;
         }
         currentCourier = profile;
+        if (typeof courierAuthenticated !== 'undefined') {
+            courierAuthenticated = true;
+            courierManualLogout = false;
+        }
         if (keepSignedIn) {
-            localStorage.setItem('wtrack_saved_courier', JSON.stringify(currentCourier));
-            localStorage.setItem('wtrack_keep_signed_in', 'true');
+            try {
+                localStorage.setItem('wtrack_saved_courier', JSON.stringify(currentCourier));
+                localStorage.setItem('wtrack_keep_signed_in', 'true');
+            } catch (_) {}
+        } else if (keepSignedIn === false) {
+            try {
+                localStorage.setItem('wtrack_keep_signed_in', 'false');
+                localStorage.removeItem('wtrack_saved_courier');
+            } catch (_) {}
         }
         window.CourierWeb?.connect(profile, firebase.auth(typeof firebase.app === 'function' ? firebase.app('wtrack-courier') : undefined));
         applyCourierProfile();
@@ -3155,6 +3268,16 @@
         if (modalEl) {
             const modal = bootstrap.Modal.getInstance(modalEl);
             if (modal) modal.hide();
+        }
+        if (typeof courierManualLogout !== 'undefined') courierManualLogout = true;
+        if (typeof courierAuthenticated !== 'undefined') courierAuthenticated = false;
+        if (typeof courierAuthNullSettleTimer !== 'undefined' && courierAuthNullSettleTimer && typeof clearTimeout === 'function') {
+            clearTimeout(courierAuthNullSettleTimer);
+            courierAuthNullSettleTimer = null;
+        }
+        if (typeof courierAuthRestoreTimer !== 'undefined' && courierAuthRestoreTimer && typeof clearTimeout === 'function') {
+            clearTimeout(courierAuthRestoreTimer);
+            courierAuthRestoreTimer = null;
         }
         window.CourierWeb?.stop();
         currentCourier = null;
@@ -3320,6 +3443,7 @@
     }
 
     function applyCourierProfile() {
+        if (!currentCourier) return;
         window.FleetService?.connectCourier();
         updateDynamicGreeting();
         const avatarEl = document.getElementById('home-courier-avatar');
@@ -5261,6 +5385,13 @@
                     }
                 }
             }, 5000);
+        } else if (hasSavedCourierHint() && (typeof firebase === 'undefined' || !firebase.auth)) {
+            setAuthRestoringState(false);
+            navigateToScreen('login');
+            showToast('Koneksi lemah. Memuat ulang saat sinyal stabil…');
+            if (typeof window !== 'undefined' && window.addEventListener) {
+                window.addEventListener('online', () => window.location?.reload?.(), { once: true });
+            }
         } else {
             setAuthRestoringState(false);
             navigateToScreen('login');
@@ -5272,6 +5403,13 @@
 </script>
 <script src="js/courier_route.js?v=20261114.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="1f177fa92bb608e1"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="74767e7f3c82f865"></script>
+<script>
+    if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/kurir-sw.js', { scope: '/' }).catch(() => {});
+        });
+    }
+</script>
 </body>
 </html>

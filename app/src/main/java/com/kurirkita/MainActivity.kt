@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var cameraPhotoUri: Uri? = null
     private var mainFrameRetryUsed = false
+    private var cacheFallbackUsed = false
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -244,10 +245,14 @@ class MainActivity : ComponentActivity() {
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 mediaPlaybackRequiresUserGesture = false
-                cacheMode = WebSettings.LOAD_DEFAULT
+                cacheMode = if (isOnline()) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_CACHE_ELSE_NETWORK
                 setSupportMultipleWindows(true)
                 javaScriptCanOpenWindowsAutomatically = true
             }
+            try {
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            } catch (_: Exception) {}
 
             webChromeClient = object : WebChromeClient() {
                 override fun onGeolocationPermissionsShowPrompt(
@@ -358,11 +363,16 @@ class MainActivity : ComponentActivity() {
                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                     super.onReceivedError(view, request, error)
                     if (request?.isForMainFrame != true) return
-                    // One quick retry for a transient network failure, then the
-                    // bundled fallback. The fallback page injects an online retry.
+                    // 1. One quick retry for a transient network failure while online.
+                    // 2. Prefer cached HTTPS origin (LOAD_CACHE_ELSE_NETWORK) so IndexedDB/localStorage auth stays intact.
+                    // 3. Only fall back to bundled file:// asset if HTTPS page was never cached.
                     if (!mainFrameRetryUsed && isOnline()) {
                         mainFrameRetryUsed = true
                         view?.postDelayed({ view?.loadUrl(COURIER_URL) }, 1200)
+                    } else if (!cacheFallbackUsed) {
+                        cacheFallbackUsed = true
+                        view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        view?.loadUrl(COURIER_URL)
                     } else {
                         view?.loadUrl(OFFLINE_COURIER_URL)
                     }
@@ -370,7 +380,13 @@ class MainActivity : ComponentActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (url?.startsWith("https://") == true) mainFrameRetryUsed = false
+                    if (url?.startsWith("https://") == true) {
+                        mainFrameRetryUsed = false
+                        cacheFallbackUsed = false
+                        if (isOnline()) {
+                            view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                        }
+                    }
                     if (url?.startsWith("file:") == true) injectOfflineRetry(view)
                 }
 
@@ -495,6 +511,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        try { CookieManager.getInstance().flush() } catch (_: Exception) {}
         if (::webView.isInitialized) webView.onPause()
     }
 

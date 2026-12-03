@@ -9,7 +9,7 @@
             uid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2',
             manifest: '/manifest-eri.json',
             pref: 'wtrack_web_gps_eri',
-            aliases: ['eri', 'erimotor04']
+            aliases: ['eri', 'erimotor', 'erimotor04', 'erimotor4']
         },
         baihaqi: {
             id: 'baihaqi',
@@ -33,7 +33,12 @@
     let enabled = false, last = null, lastSent = 0, km = 0, writing = false, battery = null, kmLoaded = false;
     const pref = target?.pref || 'wtrack_web_gps';
     function allows(user) {
-        return !scoped || !!(user && !user.isAnonymous && user.uid === UID && String(user.email || '').toLowerCase() === EMAIL);
+        if (!scoped) return true;
+        if (!user || user.isAnonymous) return false;
+        const uidMatch = user.uid === UID || user.authUid === UID;
+        if (!uidMatch) return false;
+        const email = String(user.email || user.providerData?.[0]?.email || '').trim().toLowerCase();
+        return !email || email === EMAIL;
     }
     function status(text) { const el = root.document?.getElementById('web-gps-status'); if (el) el.textContent = text; }
     function configure() {
@@ -42,6 +47,8 @@
         root.document.querySelector('link[rel="manifest"]')?.setAttribute('href', target.manifest);
         const input = root.document.getElementById('login-input-email');
         if (input) { input.value = EMAIL; input.readOnly = true; }
+        const keepBox = root.document.getElementById('keep-signed-in');
+        if (keepBox && root.localStorage?.getItem('wtrack_keep_signed_in') !== 'false') keepBox.checked = true;
         root.document.querySelectorAll('[onclick="handleGoogleLogin()"]').forEach(el => el.style.setProperty('display', 'none', 'important'));
         const title = root.document.querySelector('.login-form-title'); if (title) title.textContent = `Masuk sebagai ${target.name}`;
         root.updateLoginCourierPreview?.();

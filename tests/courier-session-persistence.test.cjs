@@ -87,3 +87,163 @@ test('kurir.html uses relative js/ paths for courier scripts so offline fallback
     const source = fs.readFileSync('kurir.html', 'utf8');
     assert.doesNotMatch(source, /<script src="\/js\/(browser_session|courier_web|courier_route|courier_updates)\.js/);
 });
+
+test('kurir.html never calls signInAnonymously so persisted courier sessions cannot be overwritten', () => {
+    const source = fs.readFileSync('kurir.html', 'utf8');
+    assert.doesNotMatch(source, /signInAnonymously\s*\(/);
+});
+
+test('resolveCourierProfile resolves erimotor / eri / Eri UID to erimotor04@gmail.com so CourierWeb.allows accepts Eri', () => {
+    const source = fs.readFileSync('kurir.html', 'utf8');
+    const c = vm.createContext({window: {}});
+    for (const [s, e] of [
+        ['    const MASTER_COURIERS_LIST = [', '    const COMPANY_FLEET_VEHICLES'],
+        ['    function resolveCourierProfile(', '    function getNormalizedAvatarUrl(']
+    ]) {
+        vm.runInContext(extractBlock(source, s, e), c);
+    }
+    const eriUid = 'CkRWbGxehCfVOi4iMWvnm66W9NM2';
+    for (const [input, uid] of [['eri', eriUid], ['erimotor', ''], ['erimotor04', ''], [eriUid, eriUid]]) {
+        const prof = c.resolveCourierProfile(input, uid);
+        assert.equal(prof.canonicalId, 'eri');
+        assert.equal(prof.uid, eriUid);
+        assert.equal(prof.email, 'erimotor04@gmail.com');
+    }
+
+    const cwWindow = {
+        location: {pathname: '/kurir-eri', search: ''},
+        document: {hidden: false, addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: {classList: {add() {}}}},
+        localStorage: {getItem: () => null, setItem() {}},
+        addEventListener() {}
+    };
+    vm.runInNewContext(fs.readFileSync('js/courier_web.js', 'utf8'), {window: cwWindow, URLSearchParams, console});
+    assert.equal(cwWindow.CourierWeb.allows(c.resolveCourierProfile('eri', eriUid)), true);
+});
+
+test('pre-hydration null on /kurir-eri with saved Eri hint does not kick out, offline dip preserves session, and manual logout signs out', async () => {
+    const source = fs.readFileSync('kurir.html', 'utf8');
+    const eriUid = 'CkRWbGxehCfVOi4iMWvnm66W9NM2';
+    const eriEmail = 'erimotor04@gmail.com';
+    const eriUser = {uid: eriUid, email: eriEmail, isAnonymous: false};
+    const storage = new Map([
+        ['wtrack_keep_signed_in', 'true'],
+        ['wtrack_saved_courier', JSON.stringify({id: eriUid, uid: eriUid, authUid: eriUid, canonicalId: 'eri', email: eriEmail, name: 'Eri'})]
+    ]);
+    const screens = [];
+    const toasts = [];
+    const authCbs = [];
+    const emitAuth = u => authCbs.forEach(cb => cb(u));
+    let signOutCalls = 0;
+    let courierWebStopped = 0;
+    const timers = [];
+    const navigatorMock = {onLine: true};
+    const authInst = {
+        currentUser: null,
+        onAuthStateChanged(cb) { authCbs.push(cb); },
+        authStateReady: () => Promise.resolve(),
+        signOut() { signOutCalls++; authInst.currentUser = null; }
+    };
+    const firebase = {
+        apps: [],
+        initializeApp: (cfg, name) => { const app = {name}; firebase.apps.push(app); return app; },
+        app: name => firebase.apps.find(a => a.name === name),
+        auth: () => authInst,
+        firestore: () => ({settings() {}}),
+        storage: () => ({})
+    };
+    const windowObj = {
+        BrowserSession: {prepare: () => Promise.resolve(true)},
+        CourierWeb: {
+            scoped: true,
+            account: {id: 'eri', name: 'Eri', email: eriEmail, uid: eriUid},
+            allows: u => !!(u && !u.isAnonymous && (u.uid === eriUid || u.authUid === eriUid) && (!u.email || String(u.email).toLowerCase() === eriEmail)),
+            stop() { courierWebStopped++; },
+            connect() {}
+        }
+    };
+    const c = vm.createContext({
+        window: windowObj,
+        navigator: navigatorMock,
+        firebase,
+        firebaseConfig: {},
+        console,
+        document: {
+            body: {appendChild() {}},
+            getElementById: () => null,
+            querySelector: sel => sel === '.app-screen.active' ? {id: 'screen-' + (screens.at(-1) || 'login')} : null,
+            createElement: () => ({style: {}, setAttribute() {}, remove() {}})
+        },
+        localStorage: {
+            getItem: k => storage.get(k) ?? null,
+            setItem: (k, v) => storage.set(k, String(v)),
+            removeItem: k => storage.delete(k)
+        },
+        setTimeout: fn => { timers.push(fn); return timers.length; },
+        clearTimeout() {},
+        currentCourier: null,
+        masterShipments: [],
+        resolveOfficialAvatar: p => p?.avatar || '',
+        applyCourierProfile() {},
+        syncFirestoreTrips() {},
+        syncLocalImportedTrips() {},
+        navigateToScreen: s => screens.push(s),
+        showToast: m => toasts.push(m)
+    });
+    for (const [s, e] of [
+        ['    const MASTER_COURIERS_LIST = [', '    const COMPANY_FLEET_VEHICLES'],
+        ['    function resolveCourierProfile(', '    function getNormalizedAvatarUrl('],
+        ['    function hasSavedCourierHint(', '    // Login Handlers:'],
+        ['    function confirmCourierLogout()', '    // GPS State:'],
+        ['    let firestoreDb = null;', '    async function uploadProofPhotoOnline']
+    ]) {
+        vm.runInContext(extractBlock(source, s, e), c);
+    }
+
+    assert.ok(authCbs.length >= 1);
+
+    // 1. Pre-hydration null on cold start with saved Eri hint must NOT kick to login
+    emitAuth(null);
+    assert.deepEqual(screens, []);
+    assert.equal(windowObj.__wtrackAuthRestoring, true);
+    assert.equal(courierWebStopped, 0);
+
+    // 2. IndexedDB finishes hydrating Eri -> enters home seamlessly
+    authInst.currentUser = eriUser;
+    emitAuth(eriUser);
+    assert.equal(screens.at(-1), 'home');
+    assert.equal(windowObj.__wtrackAuthRestoring, false);
+    assert.equal(c.currentCourier.email, eriEmail);
+
+    // 3. Transient offline null while already signed in must NOT log Eri out
+    navigatorMock.onLine = false;
+    emitAuth(null);
+    assert.equal(screens.at(-1), 'home');
+    assert.equal(courierWebStopped, 0);
+    assert.equal(c.currentCourier.canonicalId, 'eri');
+
+    // 4. Explicit manual logout clears session and navigates to login
+    navigatorMock.onLine = true;
+    c.confirmCourierLogout();
+    assert.equal(signOutCalls, 1);
+    assert.equal(screens.at(-1), 'login');
+    assert.equal(storage.has('wtrack_saved_courier'), false);
+});
+
+test('synced courier files and service worker match across root, public, and Android assets', () => {
+    const rootKurir = fs.readFileSync('kurir.html', 'utf8');
+    for (const copy of [
+        'kurir-eri.html',
+        'kurir-baihaqi.html',
+        'public/kurir.html',
+        'public/kurir-eri.html',
+        'public/kurir-baihaqi.html',
+        'app/src/main/assets/kurir.html',
+        'app/src/main/assets/kurir-eri.html',
+        'app/src/main/assets/kurir-baihaqi.html'
+    ]) {
+        assert.equal(fs.readFileSync(copy, 'utf8'), rootKurir, `Out of sync: ${copy}`);
+    }
+    const rootSw = fs.readFileSync('kurir-sw.js', 'utf8');
+    assert.equal(fs.readFileSync('public/kurir-sw.js', 'utf8'), rootSw);
+    assert.equal(fs.readFileSync('app/src/main/assets/kurir-sw.js', 'utf8'), rootSw);
+});
