@@ -2215,7 +2215,7 @@ function renderPoolTable() {
                         <button class="btn btn-sm btn-dark py-1 px-2.5 fw-semibold" style="border-radius: 6px; font-size: 0.78rem;" onclick="assignPoolTripToCourier('${t.id}')">
                             Assign
                         </button>
-                        <button class="btn btn-sm btn-light border py-1 px-2 text-danger" style="border-radius: 6px; font-size: 0.78rem;" onclick="deleteSinglePoolTrip('${t.id}')" title="Hapus dari Pool">
+                        <button type="button" class="wtrack-action-icon is-delete" onclick="deleteSinglePoolTrip('${t.id}')" title="Hapus dari Pool" aria-label="Hapus dari Pool">
                             <i class="bi bi-trash"></i>
                         </button>
                     </div>
@@ -2559,8 +2559,8 @@ async function loadClientsByRegion(region, forceRefresh = false) {
                     <div class="text-muted text-truncate" style="font-size: 0.7rem;" title="${escAddress}">${escapeClientHtml(remainingAddress || c.address || 'Alamat belum tersedia')}</div>
                     <div class="text-primary mt-1 fw-semibold" style="font-size: 0.72rem;">${escAdminSJ ? `Admin SJ: ${escAdminSJ}` : 'Admin SJ belum diatur'}</div>
                 </div>
-                <button class="btn btn-link text-danger p-1" data-id="${escId}" data-store="${escStore}" onclick="deleteClient(this.dataset.id, this.dataset.store)" title="Hapus customer">
-                    <i class="bi bi-trash" style="font-size: 0.8rem;"></i>
+                <button type="button" class="wtrack-action-icon is-delete" data-id="${escId}" data-store="${escStore}" onclick="deleteClient(this.dataset.id, this.dataset.store)" title="Hapus customer" aria-label="Hapus customer">
+                    <i class="bi bi-trash"></i>
                 </button>
             </div>
         `);
@@ -2864,11 +2864,11 @@ function renderManageCouriersList() {
                         <div class="extra-small text-muted" style="font-size:0.65rem;">ID: ${id.substring(0,8)}...</div>
                     </div>
                 </div>
-                <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-outline-primary" data-id="${id}" data-name="${escapeCourierText(name)}" onclick="promptEditCourierName(this.dataset.id, this.dataset.name)" title="Edit nama" aria-label="Edit nama">
+                <div class="d-flex gap-1">
+                <button type="button" class="wtrack-action-icon is-edit" data-id="${id}" data-name="${escapeCourierText(name)}" onclick="promptEditCourierName(this.dataset.id, this.dataset.name)" title="Edit nama" aria-label="Edit nama">
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                 </button>
-                <button class="btn btn-sm btn-outline-danger" data-id="${id}" data-name="${escapeCourierText(name)}" data-account-name="${escapeCourierText(c.accountName)}" onclick="deleteCourierAccount(this)" ${accountDeletionAllowed ? '' : 'disabled'} title="${accountDeletionAllowed ? 'Hapus akun dari aplikasi dan Firebase' : 'Penghapusan akun belum tersedia untuk sesi ini'}" aria-label="Hapus akun">
+                <button type="button" class="wtrack-action-icon is-delete" data-id="${id}" data-name="${escapeCourierText(name)}" data-account-name="${escapeCourierText(c.accountName)}" onclick="deleteCourierAccount(this)" ${accountDeletionAllowed ? '' : 'disabled'} title="${accountDeletionAllowed ? 'Hapus akun dari aplikasi dan Firebase' : 'Penghapusan akun belum tersedia untuk sesi ini'}" aria-label="Hapus akun">
                     <i class="bi bi-trash" aria-hidden="true"></i>
                 </button>
                 </div>
@@ -4107,7 +4107,7 @@ function renderMonitorUI(filter) {
                 <div class="mt-2 p-2 bg-light border rounded-3 text-start">
                     <div class="d-flex justify-content-between align-items-center mb-1.5">
                         <small class="text-muted extra-small fw-bold text-uppercase" style="font-size:0.65rem;"><i class="bi bi-file-earmark-text-fill me-1 text-primary"></i> Foto Bulk SJ (${sjUrls.length})</small>
-                        <button class="btn btn-xs btn-bulk-sj-delete" onclick="deleteBulkSjFromCard('${bulkSjTrip.id}')" title="Hapus Semua Foto Bulk SJ Kurir Ini" aria-label="Hapus Semua Foto Bulk SJ Kurir Ini"><i class="bi bi-trash-fill"></i></button>
+                        <button type="button" class="wtrack-action-icon is-delete" onclick="deleteBulkSjFromCard('${bulkSjTrip.id}')" title="Hapus Semua Foto Bulk SJ Kurir Ini" aria-label="Hapus Semua Foto Bulk SJ Kurir Ini"><i class="bi bi-trash"></i></button>
                     </div>
                     <div class="d-flex gap-1 mb-1.5">
                         <button class="btn btn-xs btn-bulk-sj-blue w-100 py-1.5 fw-bold" style="border-radius: 6px; font-size:0.725rem;" onclick="openAuditSjModal('${bulkSjTrip.id}')">
@@ -4152,14 +4152,14 @@ function renderMonitorUI(filter) {
                                 <span class="badge rounded-pill bg-light text-dark border extra-small py-1 px-2" style="font-size:0.65rem">${c.trips.length} Tugas</span>
                                 ${pendingBadgeHtml}
                                 ${c.trips.length > 0 ? `
-                                    <button class="btn btn-sm btn-link text-primary p-0 ms-1 text-decoration-none" onclick="openSwitchAllTripsCourierModal('${c.rawId || c.id}', '${c.name.replace(/'/g, "\\'")}', ${c.trips.length})" title="Switch / Transfer Semua Tugas ke Kurir/Driver Lain">
-                                        <i class="bi bi-arrow-left-right" style="font-size:0.8rem"></i>
+                                    <button type="button" class="wtrack-action-icon is-switch" onclick="openSwitchAllTripsCourierModal('${c.rawId || c.id}', '${c.name.replace(/'/g, "\\'")}', ${c.trips.length})" title="Switch / Transfer Semua Tugas ke Kurir/Driver Lain" aria-label="Switch Semua Tugas">
+                                        <i class="bi bi-arrow-left-right"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-link text-warning p-0 ms-1 text-decoration-none" onclick="reactivateCourierAllTrips('${c.rawId || c.id}', '${c.name.replace(/'/g, "\\'")}')" title="Pulihkan hanya tugas hari ini yang belum selesai">
-                                        <i class="bi bi-arrow-counterclockwise" style="font-size:0.85rem"></i>
+                                    <button type="button" class="wtrack-action-icon is-restore" onclick="reactivateCourierAllTrips('${c.rawId || c.id}', '${c.name.replace(/'/g, "\\'")}')" title="Pulihkan hanya tugas hari ini yang belum selesai" aria-label="Pulihkan Tugas">
+                                        <i class="bi bi-arrow-counterclockwise"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-link text-danger p-0 ms-1 text-decoration-none" onclick="deleteCourierActiveTrips('${c.rawId || c.id}', '${c.name.replace(/'/g, "\\'")}')" title="Batalkan Semua Tugas">
-                                        <i class="bi bi-trash" style="font-size:0.8rem"></i>
+                                    <button type="button" class="wtrack-action-icon is-delete" onclick="deleteCourierActiveTrips('${c.rawId || c.id}', '${c.name.replace(/'/g, "\\'")}')" title="Batalkan Semua Tugas" aria-label="Batalkan Semua Tugas">
+                                        <i class="bi bi-trash"></i>
                                     </button>` : ''}
                             </div>
                         </div>
@@ -5235,10 +5235,10 @@ function executeRenderRecentShipments(filter = null) {
             <td class="text-nowrap" style="white-space: nowrap;"><small class="fw-normal text-secondary">${s.eta}</small></td>
             <td class="text-nowrap">
                 <div class="d-inline-flex gap-1 align-items-center">
-                    <button class="btn btn-sm btn-light border text-primary" onclick="openSwitchCourierModal('${s.tripId}', ${s.stopIndex}, '${s.carrier.replace(/'/g, "\\'")}', '${s.destinationName.replace(/'/g, "\\'")}', '${s.displayId}', '${s.courierId || ''}')" title="Switch / Ganti Kurir & Driver">
+                    <button type="button" class="wtrack-action-icon is-switch" onclick="openSwitchCourierModal('${s.tripId}', ${s.stopIndex}, '${s.carrier.replace(/'/g, "\\'")}', '${s.destinationName.replace(/'/g, "\\'")}', '${s.displayId}', '${s.courierId || ''}')" title="Switch / Ganti Kurir & Driver" aria-label="Switch Kurir">
                         <i class="bi bi-arrow-left-right"></i>
                     </button>
-                    <button class="btn btn-sm btn-light border text-danger" onclick="${localWorkflow ? `DispatchWorkflow.confirmUnassign(this,${localWorkflow.argument(workflowRef)})` : `deleteDestinationStop('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')`}" title="Hapus Titik Pengantaran Ini">
+                    <button type="button" class="wtrack-action-icon is-delete" onclick="${localWorkflow ? `DispatchWorkflow.confirmUnassign(this,${localWorkflow.argument(workflowRef)})` : `deleteDestinationStop('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')`}" title="Hapus Titik Pengantaran Ini" aria-label="Hapus Titik Pengantaran">
                         <i class="bi bi-trash"></i>
                     </button>
                 </div>
@@ -6253,7 +6253,7 @@ function loadFullHistory() {
             <td>${dateStr}</td>
             <td><span class="badge bg-dark">${(t.status || 'pending').toUpperCase()}</span></td>
             <td>
-                <button class="btn btn-sm btn-outline-danger" onclick="deleteTrip('${t.id}')">
+                <button type="button" class="wtrack-action-icon is-delete" onclick="deleteTrip('${t.id}')" title="Hapus Riwayat" aria-label="Hapus Riwayat">
                     <i class="bi bi-trash"></i>
                 </button>
             </td>

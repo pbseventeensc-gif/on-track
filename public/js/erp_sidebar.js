@@ -305,6 +305,113 @@
             .badge.bg-info.text-white { color: #075985 !important; }
             .badge.bg-secondary.text-white,
             .badge.bg-dark.text-white { color: #475569 !important; }
+
+            /* Clean neutral buttons (override any legacy solid fill) */
+            .btn-light,
+            .btn-outline-secondary,
+            .btn-outline-dark,
+            .btn-folder-browse,
+            .aerotrack-pill-btn {
+                background: #ffffff !important;
+                border: 1px solid #e2e8f0 !important;
+                color: #334155 !important;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+            }
+            .btn-light:hover,
+            .btn-outline-secondary:hover,
+            .btn-outline-dark:hover,
+            .btn-folder-browse:hover,
+            .aerotrack-pill-btn:hover {
+                background: #f8fafc !important;
+                border-color: #cbd5e1 !important;
+                color: #0f172a !important;
+            }
+            .btn-outline-info {
+                background: #f0f9ff !important;
+                border-color: #bae6fd !important;
+                color: #075985 !important;
+            }
+            .btn-outline-info:hover {
+                background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%) !important;
+                color: #0c4a6e !important;
+            }
+            .btn-wellen-action,
+            .dispatch-btn-modern {
+                background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%) !important;
+                border: 1px solid #fdba74 !important;
+                color: #9a3412 !important;
+                box-shadow: 0 1px 2px rgba(154, 52, 18, 0.06) !important;
+            }
+            .btn-wellen-action:hover,
+            .dispatch-btn-modern:hover {
+                background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%) !important;
+                border-color: #fb923c !important;
+                color: #7c2d12 !important;
+            }
+
+            /* Monochrome icon-only action buttons (Edit, Delete, Switch, Restore): color on hover only */
+            .wtrack-action-icon {
+                width: 30px;
+                height: 30px;
+                padding: 0 !important;
+                margin: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                background: transparent !important;
+                border: 1px solid transparent !important;
+                border-radius: 8px !important;
+                color: #64748b !important;
+                font-size: 14px;
+                line-height: 1;
+                cursor: pointer;
+                box-shadow: none !important;
+                text-decoration: none !important;
+                transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+            }
+            .wtrack-action-icon i { color: inherit !important; }
+            .wtrack-action-icon:hover {
+                background: rgba(15, 23, 42, 0.06) !important;
+                color: #0f172a !important;
+                transform: translateY(-1px);
+            }
+            .wtrack-action-icon.is-edit:hover,
+            .wtrack-action-icon.is-switch:hover {
+                background: rgba(37, 99, 235, 0.10) !important;
+                border-color: rgba(37, 99, 235, 0.18) !important;
+                color: #2563eb !important;
+            }
+            .wtrack-action-icon.is-delete:hover {
+                background: rgba(220, 38, 38, 0.10) !important;
+                border-color: rgba(220, 38, 38, 0.18) !important;
+                color: #dc2626 !important;
+            }
+            .wtrack-action-icon.is-restore:hover {
+                background: rgba(217, 119, 6, 0.10) !important;
+                border-color: rgba(217, 119, 6, 0.18) !important;
+                color: #d97706 !important;
+            }
+            .wtrack-action-icon:disabled {
+                opacity: 0.35 !important;
+                cursor: not-allowed !important;
+                pointer-events: none;
+            }
+
+            /* Refine SJ Pool icon buttons: monochrome at rest, subtle semantic color on hover */
+            .pool-icon-btn { color: #64748b !important; }
+            .pool-icon-btn.pool-icon-trash:hover {
+                background: rgba(220, 38, 38, 0.10) !important;
+                color: #dc2626 !important;
+            }
+            .pool-icon-btn.pool-icon-check:hover {
+                background: rgba(5, 150, 105, 0.10) !important;
+                color: #059669 !important;
+            }
+            .pool-icon-btn.pool-icon-link:hover,
+            .pool-icon-btn.pool-icon-view:hover {
+                background: rgba(37, 99, 235, 0.10) !important;
+                color: #2563eb !important;
+            }
         `;
         (document.head || document.documentElement).appendChild(style);
     }

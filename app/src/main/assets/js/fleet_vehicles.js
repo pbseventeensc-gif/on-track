@@ -1004,14 +1004,12 @@
                     <!-- 6. AKSI -->
                     <td class="text-nowrap py-2 text-end" style="padding: 6px 12px;">
                         <div class="d-flex align-items-center justify-content-end gap-1">
-                            <button class="btn btn-sm btn-outline-secondary py-0.5 px-2 fw-medium" 
-                                    style="border-radius: 6px; font-size: 0.72rem; border-color: #cbd5e1; color: #334155; background: #ffffff;" 
-                                    onclick="window.fleetModule.openEditFleetModal('${v.id}')" title="Edit Data Kendaraan">
-                                <i class="bi bi-pencil text-muted"></i>
+                            <button type="button" class="wtrack-action-icon is-edit"
+                                    onclick="window.fleetModule.openEditFleetModal('${v.id}')" title="Edit Data Kendaraan" aria-label="Edit Data Kendaraan">
+                                <i class="bi bi-pencil"></i>
                             </button>
-                            <button class="btn btn-sm py-0.5 px-2 fw-medium" 
-                                    style="border-radius: 6px; font-size: 0.72rem; border: 1px solid rgba(239, 68, 68, 0.2); color: #ef4444; background: rgba(239, 68, 68, 0.08); transition: all 0.2s;" 
-                                    onclick="window.fleetModule.deleteFleetVehicle('${v.id}')" title="Hapus Kendaraan">
+                            <button type="button" class="wtrack-action-icon is-delete"
+                                    onclick="window.fleetModule.deleteFleetVehicle('${v.id}')" title="Hapus Kendaraan" aria-label="Hapus Kendaraan">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </div>
@@ -1840,19 +1838,15 @@
                                 <div class="extra-small text-muted">
                                     ${rec.notes ? `<span class="text-secondary">${rec.notes}</span>` : '<span class="text-muted fst-italic">Tidak ada catatan tambahan</span>'}
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-primary ms-auto"
+                                <button type="button" class="wtrack-action-icon is-edit ms-auto"
                                         title="Edit Catatan Servis" aria-label="Edit Catatan Servis"
                                         onclick="window.fleetModule.openEditServiceRecordModal('${v.id}', '${rec.id}')">
-                                    <i class="bi bi-pencil-square"></i> Edit
+                                    <i class="bi bi-pencil"></i>
                                 </button>
-                                <button type="button" 
-                                        class="btn btn-sm p-0 d-inline-flex align-items-center justify-content-center"
-                                        style="width: 28px; height: 28px; border-radius: 8px; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.2); color: #ef4444; transition: all 0.2s;"
-                                        onmouseover="this.style.background='rgba(239, 68, 68, 0.18)'; this.style.color='#dc2626';"
-                                        onmouseout="this.style.background='rgba(239, 68, 68, 0.08)'; this.style.color='#ef4444';"
-                                        title="Hapus Catatan Servis"
+                                <button type="button" class="wtrack-action-icon is-delete"
+                                        title="Hapus Catatan Servis" aria-label="Hapus Catatan Servis"
                                         onclick="window.fleetModule.deleteServiceRecord('${v.id}', '${rec.id}')">
-                                    <i class="bi bi-trash" style="font-size: 0.82rem;"></i>
+                                    <i class="bi bi-trash"></i>
                                 </button>
                             </div>
                         </div>

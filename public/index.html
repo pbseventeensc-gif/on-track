@@ -331,7 +331,7 @@
     </script>
 
     <!-- Custom CSS Styles -->
-    <link rel="stylesheet" href="/css/style.css?v=20261117.3">
+    <link rel="stylesheet" href="/css/style.css?v=20261204.1">
     <link rel="stylesheet" href="/css/material_master.css?v=20261117.2">
     <link rel="stylesheet" href="/css/machine_master.css?v=20261117.2">
     <link rel="stylesheet" href="/css/production/production.css?v=20261117.2">
@@ -1405,8 +1405,8 @@
                         <div class="border rounded-4 p-4 bg-white shadow-sm mb-4">
                             <div class="card-title mb-3 d-flex justify-content-between align-items-center">
                                 <span>Priority Alerts</span>
-                                <button class="btn btn-sm btn-link text-danger text-decoration-none p-0 border-0" onclick="clearAllPriorityAlerts()" title="Hapus Semua" aria-label="Hapus Semua">
-                                    <i class="bi bi-trash" style="font-size: 13.5px;"></i>
+                                <button type="button" class="wtrack-action-icon is-delete" onclick="clearAllPriorityAlerts()" title="Hapus Semua" aria-label="Hapus Semua">
+                                    <i class="bi bi-trash"></i>
                                 </button>
                             </div>
                             <div id="priority-alerts" class="d-flex flex-column gap-2" style="max-height: 280px; overflow-y: auto; padding-right: 4px;">
@@ -1594,7 +1594,7 @@
                                         <label class="m-0" style="font-size: 11px; font-weight: 500; color: #344054; text-transform: uppercase; letter-spacing: 0.03em;">Rute</label>
                                         <span id="queue-count-badge" class="badge" style="background: #FFF4E5; color: #CC6100; border: 1px solid rgba(204, 97, 0, 0.25); border-radius: 20px; font-size: 11px; font-weight: 700; padding: 2px 8px;">0 Total Destinasi</span>
                                     </div>
-                                    <button class="btn btn-sm btn-link text-danger text-decoration-none p-0" style="font-size: 13px;" onclick="tripQueue=[];renderQueue();" title="Reset Rute" aria-label="Reset Rute">
+                                    <button type="button" class="wtrack-action-icon is-delete" onclick="tripQueue=[];renderQueue();" title="Reset Rute" aria-label="Reset Rute">
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </div>
@@ -1899,8 +1899,8 @@
                             <div class="d-flex align-items-center gap-1.5 px-2.5 py-1 rounded-3 border bg-white shadow-2fs" style="font-size: 11.5px; height: 32px; border-color: #EAECF0 !important;">
                                 <i class="bi bi-whatsapp text-success" style="font-size: 13.5px;" title="WhatsApp Alert"></i>
                                 <span class="font-monospace text-dark fw-medium" id="fleet-central-phone-display">+62 812-1020-3040</span>
-                                <button class="btn btn-xs btn-link text-muted p-0 text-decoration-none" onclick="window.fleetModule.openEditCentralPhoneModal()" title="Ubah Nomor WhatsApp">
-                                    <i class="bi bi-pencil" style="font-size: 11px;"></i>
+                                <button type="button" class="wtrack-action-icon is-edit" onclick="window.fleetModule.openEditCentralPhoneModal()" title="Ubah Nomor WhatsApp" aria-label="Ubah Nomor WhatsApp">
+                                    <i class="bi bi-pencil" style="font-size: 12px;"></i>
                                 </button>
                                 <button class="btn btn-xs btn-outline-secondary p-1 rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px; border-color: #D0D5DD !important;" onclick="window.fleetModule.sendCentralAlertWhatsApp()" title="Kirim WhatsApp Alert">
                                     <i class="bi bi-send text-primary" style="font-size: 11px;"></i>
@@ -2553,7 +2553,7 @@
                                 <input type="date" id="rep-end-date" class="form-control form-control-sm border" style="border-radius: 8px; width: 145px;" onchange="loadFullHistory()">
                             </div>
                             <button class="btn btn-sm btn-wellen-action d-inline-flex align-items-center gap-1.5" style="height: 32px; border-radius: 8px; font-size: 12px;" onclick="exportFullReportsToExcel()"><i class="bi bi-file-earmark-excel"></i> Report</button>
-                            <button class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" style="height: 32px; border-radius: 8px; font-size: 12px;" onclick="clearAllHistory()" title="Hapus Semua" aria-label="Hapus Semua"><i class="bi bi-trash"></i></button>
+                            <button type="button" class="wtrack-action-icon is-delete" onclick="clearAllHistory()" title="Hapus Semua" aria-label="Hapus Semua"><i class="bi bi-trash"></i></button>
                         </div>
                     </div>
                     <div id="history-list"></div>
@@ -3877,10 +3877,10 @@
 <script src="js/destination_search.js?v=20261114.1"></script>
 <script src="/js/maps.js?v=20261115.7"></script>
 <script src="js/fleet_service.js?v=20261117.1"></script>
-<script src="/js/fleet_vehicles.js?v=20261116.1"></script>
+<script src="/js/fleet_vehicles.js?v=20261204.1"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261128.1"></script>
+<script src="/js/app.js?v=20261204.1"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>
@@ -3907,7 +3907,7 @@
 <script src="/js/sj_reconcile_core.js?v=20261117.1"></script>
 <script src="/js/sj_reconcile.js?v=20261117.1"></script>
 <script src="/js/sj_manual_link.js?v=20261118.2"></script>
-<script src="/js/erp_sidebar.js?v=20261114.1"></script>
+<script src="/js/erp_sidebar.js?v=20261204.1"></script>
 <script src="/js/vendor/lottie.min.js?v=20261115.1"></script>
 <script src="/js/useanimations_icons.js?v=20261115.1"></script>
 <script src="/js/useanimations_adapter.js?v=20261122.1"></script>

@@ -1784,96 +1784,117 @@ table th,
     box-shadow: 0 4px 12px rgba(204, 97, 0, 0.25) !important;
 }
 
-/* Unified Wellen Action Button — #CC6100 across all buttons */
-.btn-wellen-action,
-.btn-primary,
-.btn-outline-primary,
-.btn-success,
-.btn-outline-success,
-.btn-info,
-.btn-outline-info,
-.btn-warning,
-.btn-outline-warning,
-.btn-danger,
-.btn-outline-danger,
-.btn-secondary,
-.btn-outline-secondary,
-.btn-dark,
-.btn-outline-dark,
+/* Refined neutral & soft action buttons (no harsh solid orange blocks) */
 .btn-light,
+.btn-outline-secondary,
+.btn-outline-dark,
 .btn-folder-browse,
-.dispatch-btn-modern,
 .aerotrack-pill-btn {
-    background-color: #CC6100 !important;
-    border: 1px solid #CC6100 !important;
-    color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+    background-color: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    color: #334155 !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    font-weight: 600 !important;
+    transition: all 0.15s ease-in-out;
+}
+.btn-light:hover,
+.btn-outline-secondary:hover,
+.btn-outline-dark:hover,
+.btn-folder-browse:hover,
+.aerotrack-pill-btn:hover {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+    transform: translateY(-1px);
+}
+.btn-light:active,
+.btn-outline-secondary:active,
+.btn-outline-dark:active,
+.btn-folder-browse:active,
+.aerotrack-pill-btn:active {
+    background-color: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+
+.btn-wellen-action,
+.dispatch-btn-modern {
+    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%) !important;
+    border: 1px solid #fdba74 !important;
+    color: #9a3412 !important;
+    box-shadow: 0 1px 2px rgba(154, 52, 18, 0.06) !important;
     font-weight: 600 !important;
     transition: all 0.15s ease-in-out;
 }
 .btn-wellen-action:hover,
-.btn-primary:hover,
-.btn-outline-primary:hover,
-.btn-success:hover,
-.btn-outline-success:hover,
-.btn-info:hover,
-.btn-outline-info:hover,
-.btn-warning:hover,
-.btn-outline-warning:hover,
-.btn-danger:hover,
-.btn-outline-danger:hover,
-.btn-secondary:hover,
-.btn-outline-secondary:hover,
-.btn-dark:hover,
-.btn-outline-dark:hover,
-.btn-light:hover,
-.btn-folder-browse:hover,
-.dispatch-btn-modern:hover,
-.aerotrack-pill-btn:hover {
-    background-color: #B05500 !important;
-    border-color: #B05500 !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 10px rgba(204, 97, 0, 0.24) !important;
+.dispatch-btn-modern:hover {
+    background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%) !important;
+    border-color: #fb923c !important;
+    color: #7c2d12 !important;
+    box-shadow: 0 3px 8px rgba(154, 52, 18, 0.10) !important;
     transform: translateY(-1px);
 }
 .btn-wellen-action:active,
-.btn-primary:active,
-.btn-outline-primary:active,
-.btn-success:active,
-.btn-danger:active,
-.btn-secondary:active,
-.btn-dark:active,
-.btn-light:active,
-.btn-folder-browse:active,
-.dispatch-btn-modern:active,
-.aerotrack-pill-btn:active {
-    background-color: #8F4400 !important;
-    border-color: #8F4400 !important;
-    color: #ffffff !important;
+.dispatch-btn-modern:active {
+    background: #fed7aa !important;
+    border-color: #f97316 !important;
+    color: #7c2d12 !important;
 }
-.btn-wellen-action i,
-.btn-wellen-action span,
-.btn-primary i,
-.btn-primary span,
-.btn-outline-primary i,
-.btn-outline-primary span,
-.btn-success i,
-.btn-success span,
-.btn-danger i,
-.btn-danger span,
-.btn-outline-danger i,
-.btn-outline-danger span,
-.btn-secondary i,
-.btn-secondary span,
-.btn-light i,
-.btn-light span,
-.btn-folder-browse i,
-.btn-folder-browse span,
-.dispatch-btn-modern i,
-.dispatch-btn-modern span,
-.aerotrack-pill-btn i,
-.aerotrack-pill-btn span {
-    color: #ffffff !important;
+
+/* Monochrome icon-only action buttons (Edit, Delete, Switch, Restore): color appears ONLY on hover */
+.wtrack-action-icon {
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    color: #64748b !important;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: none !important;
+    text-decoration: none !important;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.wtrack-action-icon i {
+    color: inherit !important;
+    display: inline-block;
+    transition: transform 0.18s ease;
+}
+.wtrack-action-icon:hover {
+    background: rgba(15, 23, 42, 0.06) !important;
+    color: #0f172a !important;
+    transform: translateY(-1px);
+}
+.wtrack-action-icon:active {
+    transform: scale(0.92);
+}
+.wtrack-action-icon.is-edit:hover,
+.wtrack-action-icon.is-switch:hover {
+    background: rgba(37, 99, 235, 0.10) !important;
+    border-color: rgba(37, 99, 235, 0.18) !important;
+    color: #2563eb !important;
+}
+.wtrack-action-icon.is-delete:hover {
+    background: rgba(220, 38, 38, 0.10) !important;
+    border-color: rgba(220, 38, 38, 0.18) !important;
+    color: #dc2626 !important;
+}
+.wtrack-action-icon.is-restore:hover {
+    background: rgba(217, 119, 6, 0.10) !important;
+    border-color: rgba(217, 119, 6, 0.18) !important;
+    color: #d97706 !important;
+}
+.wtrack-action-icon:disabled {
+    opacity: 0.35 !important;
+    cursor: not-allowed !important;
+    pointer-events: none;
 }
 @keyframes dispatchPulse {
     0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(23, 92, 211, 0.35); }
