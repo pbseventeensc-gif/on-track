@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    if (!window.WTRACK_LOCAL_SANDBOX) return;
+    if (window.CourierRoute) return;
     const selected = new Map();
     let available = new Map();
     const keyOf = shipment => JSON.stringify([shipment.rootTripId || shipment.id, shipment.deliveryId || shipment.id]);
@@ -33,6 +33,7 @@
         if (points.some(point => !point)) throw new Error('Lengkapi alamat atau pin tujuan terlebih dahulu.');
         const url = new URL('https://www.google.com/maps/dir/');
         url.searchParams.set('api', '1');
+        url.searchParams.set('travelmode', 'driving');
         // Omit origin: Maps uses the courier's current location.
         url.searchParams.set('destination', points[points.length - 1]);
         if (points.length > 1) url.searchParams.set('waypoints', points.slice(0, -1).join('|'));
@@ -104,7 +105,7 @@
         let routes = '', error = '';
         try {
             const batches = buildBatches(rows);
-            routes = batches.map(batch => `<a class="courier-route-link" href="${escape(batch.url)}" target="_blank" rel="noopener" aria-label="Navigasi titik ${batch.start} sampai ${batch.end}">${batches.length > 1 ? `Navigasi ${batch.start}–${batch.end}` : `Navigasi (${rows.length})`}</a>`).join('');
+            routes = batches.map(batch => `<a class="courier-route-link" href="${escape(batch.url)}" target="_self" onclick="return openMapsNavigation(event, this.href)" aria-label="Navigasi titik ${batch.start} sampai ${batch.end}">${batches.length > 1 ? `Navigasi ${batch.start}–${batch.end}` : `Navigasi (${rows.length})`}</a>`).join('');
         } catch (failure) { error = failure.message; }
         const list = [...selected].map(([key, shipment], index) => `<li>
             <span class="courier-route-name">${escape(getCompactCourierLabel(shipment))}</span>
@@ -124,5 +125,13 @@
     }
 
     window.CourierRoute = {sync, toggle, move, clear, checkbox, buildUrl, buildBatches, keyOf};
-    document.addEventListener('DOMContentLoaded', () => sync(getValidCourierShipments()));
+    function initialize() {
+        sync(getValidCourierShipments());
+        // Android can install the bundled planner after the online page has loaded.
+        // Refresh cards so their route checkboxes appear immediately as well.
+        if (typeof renderHomeScreen === 'function') renderHomeScreen();
+        if (typeof renderShipmentsScreen === 'function') renderShipmentsScreen();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize);
+    else initialize();
 })();

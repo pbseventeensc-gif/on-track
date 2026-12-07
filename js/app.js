@@ -198,7 +198,7 @@ window.setCurrentUserRole = function(role) {
 const MASTER_COURIERS = [
     // Kurir (12 Personil)
     { canonicalId: 'ahmad', displayName: 'Ahmad', role: 'kurir', vehicleType: 'motor', defaultUid: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', matchTokens: ['ahmad', 'ahmadmotor03'] },
-    { canonicalId: 'beto', displayName: 'Beto', role: 'kurir', vehicleType: 'motor', defaultUid: 'l6fLsN7ijQdq5m2tcUs2xpmMFv63', matchTokens: ['beto', 'betomotor99'] },
+    { canonicalId: 'beto', displayName: 'Beto', role: 'kurir', vehicleType: 'motor', defaultUid: 'l6fLsN7ijQdq5m2tcUs2xpmMFv63', matchTokens: ['beto', 'betomotor99', 'choirulbebetoramadhan', 'xbdpz', 'xbdpzqe1ossci2yznhdwjfwmsuc3'] },
     { canonicalId: 'eri', displayName: 'Eri', role: 'kurir', vehicleType: 'motor', defaultUid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2', matchTokens: ['eri', 'erimotor04', 'ckrwb'] },
     { canonicalId: 'irfan', displayName: 'Irfan', role: 'kurir', vehicleType: 'motor', defaultUid: 'gQyw0Ot9pWY9DuWugNK7IpwaM352', matchTokens: ['irfan', 'irfanmotor05', 'gqyw0'] },
     { canonicalId: 'baihaqi', displayName: 'Baihaqi', role: 'kurir', vehicleType: 'motor', defaultUid: 'xONhqVSNSYcEcGCZyW2cLGJWQt92', matchTokens: ['baihaqi', 'baikaqi', 'bayhaqi', 'baykaqi', 'muhamadbayhaqi0', 'xonh'] },
@@ -2811,9 +2811,12 @@ function initUsersSnapshot() {
         if (!deletedCourierUids.has('beto')) {
         const betoName = MASTER_COURIERS.find(c => c.canonicalId === 'beto')?.displayName || 'Beto';
         registeredUsers['l6fLsN7ijQdq5m2tcUs2xpmMFv63'] = betoName;
+        registeredUsers['xbdPzQe1oSSCI2yZNHdwjfWMsUC3'] = betoName;
         registeredUsers['beto'] = betoName;
         registeredUsers['betomotor99'] = betoName;
         registeredUsers['betomotor99@gmail.com'] = betoName;
+        registeredUsers['choirulbebetoramadhan'] = betoName;
+        registeredUsers['choirulbebetoramadhan@gmail.com'] = betoName;
         if (!registeredUsersObjects['l6fLsN7ijQdq5m2tcUs2xpmMFv63']) {
             registeredUsersObjects['l6fLsN7ijQdq5m2tcUs2xpmMFv63'] = {
                 name: betoName,
@@ -8282,7 +8285,54 @@ const I18N_PHRASES = [
     ['Cari customer, admin, region...', 'Search customer, admin, region...'],
     ['Cari bahan, SJ, item...', 'Search material, DO, item...'],
     ['Cari admin...', 'Search admin...'],
-    ['Cari...', 'Search...']
+    ['Cari...', 'Search...'],
+    // SPK Local & Production Corporate Phrases
+    ['Laporan SPK (Bahan & Tinta)', 'Material & Ink Report'],
+    ['SKU Barang Jadi', 'Finished Goods'],
+    ['Dashboard Wall', 'Production Wall'],
+    ['Tugas Operator (By ID)', 'Operator Tasks'],
+    ['Branch & Divisi Mesin', 'Branches & Machines'],
+    ['QC Inspection', 'QC Inspection'],
+    ['Stok Bahan', 'Inventory'],
+    ['Stok Opname', 'Stock Opname'],
+    ['Stok Realtime', 'Real-Time Stock'],
+    ['Kekurangan Bahan', 'Material Shortages'],
+    ['Master Supplier', 'Suppliers'],
+    ['Riwayat Proses', 'Process Log'],
+    ['Scan SJ Supplier (OCR)', 'Scan Supplier DO (OCR)'],
+    ['Report Dashboard', 'Report Dashboard'],
+    // Sidebar Groups & Sub-Items (ID <-> Corporate EN)
+    ['Produksi', 'Production'],
+    ['Logistik & Pengiriman', 'Logistics & Shipping'],
+    ['Analitik & Laporan', 'Analytics & Report'],
+    ['Pengaturan', 'Settings'],
+    ['Mode Gelap', 'Dark Mode'],
+    ['Import SPK', 'SPK Import'],
+    ['Jadwal Produksi', 'Production Scheduling'],
+    ['Monitor Produksi', 'Production View'],
+    ['Inspeksi QC', 'QC Inspection'],
+    ['Import Surat Jalan', 'Delivery Order Import'],
+    ['Pelacakan Live', 'Live Tracking'],
+    ['Surat Jalan', 'Delivery Order'],
+    ['Dispatch Manual', 'Manual Dispatch'],
+    ['Armada', 'Fleet Inventory'],
+    ['Perbandingan Volume', 'Volume Comparison'],
+    ['Laporan Efisiensi', 'Efficiency Report'],
+    ['Laporan Waste', 'Waste Report'],
+    ['Analisis Biaya', 'Cost Analysis'],
+    ['Laporan Pengiriman', 'Shipping Report'],
+    ['Audit Kurir Harian', 'Daily Courier Audit'],
+    ['Performa Kurir (KPI)', 'Courier Performance (KPI)'],
+    ['Arsip Foto PoD', 'PoD Photo Archive'],
+    ['Chat Kurir', 'Drivers Chat'],
+    ['Pemakaian Bahan', 'Usage'],
+    ['Bahan & SKU', 'Materials & SKU'],
+    ['Mesin Produksi', 'Production Machines'],
+    ['Operator Mesin', 'Machine Operators'],
+    ['Cabang / Branch', 'Branches'],
+    ['Database Customer', 'Customer Database'],
+    ['Pendahuluan', 'Overview'],
+    ['View as Operator', 'View as Operator']
 ];
 
 const I18N_REGEX_RULES = [
@@ -8390,8 +8440,26 @@ function applyAppLanguage(lang) {
     const activeView = document.querySelector('.view-section.active');
     const activeId = window.__currentPageTitleKey || (activeView ? activeView.id.replace(/^view-/, '') : 'dashboard');
     updatePageTitleHeader(activeId);
+
+    document.querySelectorAll('iframe').forEach(frame => {
+        try {
+            if (frame.contentWindow) {
+                frame.contentWindow.postMessage({ type: 'wtrack:setLang', lang: normalized }, location.origin);
+            }
+        } catch (_) {}
+    });
 }
 window.applyAppLanguage = applyAppLanguage;
+
+window.addEventListener('message', ev => {
+    if (ev.origin !== location.origin) return;
+    if (ev.data && ev.data.type === 'wtrack:langChanged') {
+        const next = ev.data.lang === 'en' ? 'en' : 'id';
+        if (window.currentAppLanguage !== next) {
+            setAppLanguage(next);
+        }
+    }
+});
 
 function setAppLanguage(lang) {
     const normalized = lang === 'en' ? 'en' : 'id';
@@ -8406,10 +8474,10 @@ document.addEventListener('DOMContentLoaded', () => {
     applyAppLanguage(saved);
     if (typeof MutationObserver === 'function' && document.body) {
         const obs = new MutationObserver(() => {
-            if (!__i18nObserverPaused && (window.currentAppLanguage || 'id') === 'en') {
+            if (!__i18nObserverPaused) {
                 scheduleI18nRefresh();
             }
         });
-        obs.observe(document.body, { childList: true, subtree: true });
+        obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     }
 });

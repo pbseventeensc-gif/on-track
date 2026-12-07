@@ -121,4 +121,41 @@ for (const file of ['kurir.html', 'public/kurir.html', 'app/src/main/assets/kuri
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(s.logins.length, 0);
     });
+
+    test(`${file}: Beto supports new email/UID and preserves explicit alternate email login`, async () => {
+        const s = setup();
+        s.node('login-input-email').value = 'beto';
+        s.c.updateLoginCourierPreview();
+        s.c.selectLoginCourierPreview();
+        assert.equal(s.node('login-input-email').value, 'choirulbebetoramadhan@gmail.com');
+
+        s.auth.signInWithEmailAndPassword = async (email, pass) => {
+            s.signIns.push({email, pass});
+            return {
+                user: {
+                    uid: email === 'choirulbebetoramadhan@gmail.com'
+                        ? 'xbdPzQe1oSSCI2yZNHdwjfWMsUC3'
+                        : 'l6fLsN7ijQdq5m2tcUs2xpmMFv63',
+                    email
+                }
+            };
+        };
+
+        s.node('login-input-email').value = 'choirulbebetoramadhan@gmail.com';
+        s.node('login-input-pass').value = 'new-pass';
+        await s.c.handleLoginSubmit();
+        assert.equal(s.signIns[0].email, 'choirulbebetoramadhan@gmail.com');
+        assert.equal(s.logins[0].profile.uid, 'l6fLsN7ijQdq5m2tcUs2xpmMFv63');
+        assert.equal(s.logins[0].profile.authUid, 'xbdPzQe1oSSCI2yZNHdwjfWMsUC3');
+        assert.equal(s.logins[0].profile.canonicalId, 'beto');
+        assert.equal(s.logins[0].profile.name, 'Beto');
+
+        s.node('login-input-email').value = 'betomotor99@gmail.com';
+        s.node('login-input-pass').value = 'old-pass';
+        await s.c.handleLoginSubmit();
+        assert.equal(s.signIns[1].email, 'betomotor99@gmail.com');
+        assert.equal(s.logins[1].profile.uid, 'l6fLsN7ijQdq5m2tcUs2xpmMFv63');
+        assert.equal(s.logins[1].profile.authUid, 'l6fLsN7ijQdq5m2tcUs2xpmMFv63');
+        assert.equal(s.logins[1].profile.canonicalId, 'beto');
+    });
 }

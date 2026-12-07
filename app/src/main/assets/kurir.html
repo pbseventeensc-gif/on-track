@@ -1884,7 +1884,7 @@
     const MASTER_COURIERS_LIST = [
         // Kurir Motor (12 Personil)
         { canonicalId: 'ahmad', loginEmail: "ahmadmotor03@gmail.com", displayName: 'Ahmad', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', avatar: 'assets/couriers/Ahmad.jpeg', tokens: ['ahmad', 'akhmad', 'ahmadmotor03', 'ahmadmotor3', 'akhmadmotor03', 'akhmadmotor3', 'motor03', 'motor3'] },
-        { canonicalId: 'beto', loginEmail: "betomotor99@gmail.com", displayName: 'Beto', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'l6fLsN7ijQdq5m2tcUs2xpmMFv63', avatar: 'assets/couriers/Beto.jpeg', tokens: ['beto', 'betomotor99'] },
+        { canonicalId: 'beto', loginEmail: "choirulbebetoramadhan@gmail.com", alternateEmails: ['betomotor99@gmail.com'], displayName: 'Beto', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'l6fLsN7ijQdq5m2tcUs2xpmMFv63', avatar: 'assets/couriers/Beto.jpeg', tokens: ['beto', 'betomotor99', 'choirulbebetoramadhan', 'xbdpz', 'xbdpzqe1ossci2yznhdwjfwmsuc3'] },
         { canonicalId: 'eri', loginEmail: "erimotor04@gmail.com", displayName: 'Eri', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'CkRWbGxehCfVOi4iMWvnm66W9NM2', avatar: 'assets/couriers/Eri.jpeg', tokens: ['eri', 'erimotor', 'erimotor04', 'erimotor4', 'ckrwb'] },
         { canonicalId: 'irfan', loginEmail: "irfanmotor05@gmail.com", displayName: 'Irfan', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'gQyw0Ot9pWY9DuWugNK7IpwaM352', avatar: 'assets/couriers/Irfan.jpeg', tokens: ['irfan', 'irfanmotor05', 'irfanmotor5', 'gqyw0'] },
         { canonicalId: 'baihaqi', loginEmail: "muhamadbayhaqi0@gmail.com", displayName: 'Baihaqi', role: 'Kurir Motor', vehicleType: 'motor', defaultUid: 'xONhqVSNSYcEcGCZyW2cLGJWQt92', avatar: 'assets/couriers/Baykaqi.jpeg', tokens: ['baihaqi', 'baikaqi', 'bayhaqi', 'baykaqi', 'muhamadbayhaqi0', 'xonh'] },
@@ -1906,7 +1906,7 @@
         { canonicalId: 'agung', loginEmail: "agungdriver10@gmail.com", displayName: 'Agung', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', avatar: 'assets/couriers/Agung.jpeg', tokens: ['agung', 'agungdriver10', 'rllei'] },
         { canonicalId: 'husen', loginEmail: "husensuka3@gmail.com", displayName: 'Husen', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', avatar: 'assets/couriers/Husen.jpeg', tokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
         { canonicalId: 'ridwan', loginEmail: "ridwan@gmail.com", displayName: 'Ridwan', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', avatar: 'https://ui-avatars.com/api/?name=Ridwan&background=2563EB&color=fff', tokens: ['ridwan', 'ovruv', 'ovruvr4gyrxakceumacloas1b5f2'] },
-        { canonicalId: 'yusuf', loginEmail: "yusuf@gmail.com", displayName: 'Yusuf', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', avatar: 'https://ui-avatars.com/api/?name=Yusuf&background=2563EB&color=fff', tokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] }
+        { canonicalId: 'yusuf', loginEmail: "yusufcacing3@gmail.com", displayName: 'Yusuf', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', avatar: 'https://ui-avatars.com/api/?name=Yusuf&background=2563EB&color=fff', tokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] }
     ];
 
     const COMPANY_FLEET_VEHICLES = [
@@ -3178,7 +3178,9 @@
         const passInput = document.getElementById('login-input-pass');
         const input = emailInput?.value.trim() || '';
         const account = findLoginCourierMatch(input);
-        const email = account?.loginEmail || (input.includes('@') ? input.replace(/\s+/g, '') : '');
+        const compactInput = input.toLowerCase().replace(/\s+/g, '');
+        const matchedAlternateEmail = account?.alternateEmails?.find(addr => addr.toLowerCase() === compactInput);
+        const email = matchedAlternateEmail || account?.loginEmail || (input.includes('@') ? input.replace(/\s+/g, '') : '');
         const pass = passInput?.value || '';
         if ((typeof window !== 'undefined' && window.CourierWeb?.scoped) && email.toLowerCase() !== (window.CourierWeb.account?.email || 'erimotor04@gmail.com')) { showToast(`Tautan ini khusus akun ${window.CourierWeb.account?.name || 'Eri'}.`); return; }
         if (!email) {
@@ -5401,9 +5403,9 @@
         }
     });
 </script>
-<script src="js/courier_route.js?v=20261114.1"></script>
+<script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="74767e7f3c82f865"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="3cd2b952978ec1e4"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {
