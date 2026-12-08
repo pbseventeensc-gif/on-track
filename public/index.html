@@ -224,6 +224,12 @@
         window.switchTab = switchTab;
 
         function openModulePlaceholder(title, category, el) {
+            if (typeof isTabAllowedForRole === 'function' && typeof currentUserRole !== 'undefined') {
+                if (!isTabAllowedForRole(currentUserRole, 'placeholder')) {
+                    if (typeof showToast === 'function') showToast("⚠️ Akses dibatasi.");
+                    return;
+                }
+            }
             document.querySelectorAll('.view-section').forEach(v => {
                 v.classList.remove('active');
                 v.style.display = 'none';
@@ -3875,6 +3881,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="js/maps_destination.js?v=20261114.1"></script>
 <script src="js/destination_search.js?v=20261114.1"></script>
+<script src="/js/kawan_lama_scope.js?v=20261208.1"></script>
 <script src="/js/maps.js?v=20261115.7"></script>
 <script src="js/fleet_service.js?v=20261117.1"></script>
 <script src="/js/fleet_vehicles.js?v=20261204.1"></script>

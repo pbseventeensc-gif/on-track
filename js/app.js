@@ -192,6 +192,25 @@ window.setCurrentUserRole = function(role) {
     if (typeof applyRoleAccessControl === 'function') applyRoleAccessControl();
 };
 
+function isKawanLamaUser(role) {
+    const r = role !== undefined ? role : currentUserRole;
+    if (typeof window !== 'undefined' && window.KawanLamaScope && typeof window.KawanLamaScope.isKawanLamaRole === 'function') {
+        return window.KawanLamaScope.isKawanLamaRole(r);
+    }
+    const normalized = String(r || '').toLowerCase().trim();
+    return normalized === 'kawan_lama' || normalized === 'kawanlama' || normalized === 'kawan_lama_group' || normalized === 'kawan_lama_grup' || normalized === 'klg' || normalized.includes('kawan_lama') || normalized.includes('kawanlama');
+}
+window.isKawanLamaUser = isKawanLamaUser;
+
+function getScopedTrips(trips) {
+    const list = Array.isArray(trips) ? trips : (allCurrentTrips || []);
+    if (typeof window !== 'undefined' && window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function') {
+        return window.KawanLamaScope.filterTripsForRole(list, currentUserRole);
+    }
+    return list;
+}
+window.getScopedTrips = getScopedTrips;
+
 // ==========================================
 // MASTER COURIER FLEET & IDENTITY MAPPING (21 Personil Master)
 // ==========================================
@@ -705,15 +724,16 @@ function parseDateBoundary(dateVal, isEnd = false) {
 window.parseDateBoundary = parseDateBoundary;
 
 function getLatestOperationalDateString(todayStr) {
-    if (!Array.isArray(allCurrentTrips) || allCurrentTrips.length === 0) return todayStr;
+    const scopedTrips = getScopedTrips(allCurrentTrips);
+    if (!Array.isArray(scopedTrips) || scopedTrips.length === 0) return todayStr;
     const todayStart = typeof parseDateBoundary === 'function' ? parseDateBoundary(todayStr, false) : 0;
     const todayEnd = typeof parseDateBoundary === 'function' ? parseDateBoundary(todayStr, true) : 0;
-    const hasTodayTrip = todayStart > 0 && allCurrentTrips.some(t => t && t.status !== 'pool' && typeof isTripInDateRange === 'function' && isTripInDateRange(t, todayStart, todayEnd));
+    const hasTodayTrip = todayStart > 0 && scopedTrips.some(t => t && t.status !== 'pool' && typeof isTripInDateRange === 'function' && isTripInDateRange(t, todayStart, todayEnd));
     if (hasTodayTrip) return todayStr;
 
     let latestMs = 0;
-    for (let i = 0; i < allCurrentTrips.length; i++) {
-        const t = allCurrentTrips[i];
+    for (let i = 0; i < scopedTrips.length; i++) {
+        const t = scopedTrips[i];
         if (!t || t.status === 'pool') continue;
         const ms = typeof getTripTimestamp === 'function' ? getTripTimestamp(t) : 0;
         let candidateMs = ms;
@@ -822,7 +842,7 @@ window.setArchiveDateAllTime = setArchiveDateAllTime;
 
 function canManageShipments(role) {
     const r = (role || currentUserRole || '').toLowerCase();
-    if (r === 'sales_admin' || r === 'sales' || r === 'courier' || r === 'kurir') {
+    if (isKawanLamaUser(r) || r === 'sales_admin' || r === 'sales' || r === 'courier' || r === 'kurir') {
         return false;
     }
     return true; // super_admin, admin_logistik, admin_dm2, dm2, admintrafficdm2, branch_admin, branch
@@ -1524,7 +1544,8 @@ function updateNotificationBell() {
     notificationItems = [];
 
     // 1. Peringatan Lapor Klien Tutup / Pending Approval HANYA UNTUK HARI INI
-    (allCurrentTrips || []).forEach(t => {
+    const scopedTrips = getScopedTrips(allCurrentTrips);
+    scopedTrips.forEach(t => {
         if (t.destinations) {
             t.destinations.forEach(d => {
                 if (d.status === 'pending_approval' && isDestinationPendingToday(d, t)) {
@@ -1548,14 +1569,14 @@ function updateNotificationBell() {
     });
 
     // 2. Info Pengiriman Aktif HARI INI SAJA (bukan akumulasi trip lama)
-    const activeTodayCount = (allCurrentTrips || []).filter(t => (t.status === 'in_progress' || t.status === 'assigned') && isTripToday(t)).length;
+    const activeTodayCount = scopedTrips.filter(t => (t.status === 'in_progress' || t.status === 'assigned') && isTripToday(t)).length;
     if (activeTodayCount > 0) {
         notificationItems.push({
             type: 'info',
             icon: 'bi-truck',
             title: `${activeTodayCount} Pengiriman Aktif Hari Ini`,
             desc: `Ada ${activeTodayCount} tugas pengiriman berjalan hari ini`,
-            tab: 'dispatch'
+            tab: isKawanLamaUser(currentUserRole) ? 'dashboard' : 'dispatch'
         });
     }
 
@@ -1637,7 +1658,9 @@ function updateDynamicAlerts() {
     if(!container) return;
     container.innerHTML = '';
 
-    (allCurrentTrips || []).forEach(t => {
+    const canManage = canManageShipments(currentUserRole);
+    const scopedTripsForTable = typeof getScopedTrips === 'function' ? getScopedTrips(allCurrentTrips) : (allCurrentTrips || []);
+    scopedTripsForTable.forEach(t => {
         const cName = registeredUsers[t.courierId] || (t.courierId ? t.courierId.substring(0,8) : 'Kurir');
 
         // Auto-expire alerts on H+1: HANYA generate Priority Alerts untuk pengantaran HARI INI (by today)
@@ -1653,6 +1676,12 @@ function updateDynamicAlerts() {
                     const alertId = `pending_app_${t.id}_${d.stopIndex}`;
                     if (!dismissedAlertIds.has(alertId)) {
                         const podBtn = d.pendingProofPhotoUrl ? `<button class="btn btn-xs btn-light border py-0.5 px-2 ms-1 extra-small rounded-pill text-danger fw-bold" onclick="openPoDModal('${d.pendingProofPhotoUrl}')"><i class="bi bi-camera me-1"></i>Foto Lokasi Tutup</button>` : '';
+                        const actionButtons = canManage ? `
+                                        <div class="d-flex gap-1 mt-1.5">
+                                            <button class="btn btn-xs btn-success py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="approveDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-check-circle me-1"></i>Setujui Pending</button>
+                                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="rejectDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-x-circle me-1"></i>Tolak</button>
+                                        </div>` : '';
+                        const dismissButton = canManage ? `<button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${alertId}', event)" title="Hapus Peringatan Ini"></button>` : '';
                         container.innerHTML += `
                             <div class="d-flex align-items-center justify-content-between p-2.5 px-3 rounded-3 mb-1" style="background: #FFF7ED; border-left: 4px solid #EA580C;">
                                 <div class="d-flex align-items-center gap-2 flex-grow-1">
@@ -1660,13 +1689,10 @@ function updateDynamicAlerts() {
                                     <div class="flex-grow-1">
                                         <div class="fw-bold text-dark" style="font-size: 0.8125rem; line-height: 1.25;">Lapor Klien Tutup: ${d.locationName || 'Destination'} ${podBtn}</div>
                                         <div class="text-danger fw-semibold" style="font-size: 0.725rem; margin-top: 1px;">Alasan: ${d.pendingReason || 'Klien Tutup'} (${cName})</div>
-                                        <div class="d-flex gap-1 mt-1.5">
-                                            <button class="btn btn-xs btn-success py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="approveDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-check-circle me-1"></i>Setujui Pending</button>
-                                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="rejectDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-x-circle me-1"></i>Tolak</button>
-                                        </div>
+                                        ${actionButtons}
                                     </div>
                                 </div>
-                                <button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${alertId}', event)" title="Hapus Peringatan Ini"></button>
+                                ${dismissButton}
                             </div>`;
                     }
                 }
@@ -1765,6 +1791,7 @@ function toggleCollapse() {
 
 function getRoleDisplayName(role) {
     const r = (role || '').toLowerCase();
+    if (isKawanLamaUser(r)) return 'Kawan Lama Group';
     if (r === 'sales_admin' || r === 'sales') return 'Sales Admin';
     if (r === 'admin_logistik' || r === 'adminlogistik') return 'Admin Logistik';
     if (r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' || r.includes('dm2') || r.includes('traffic')) return 'Admin Traffic DM2';
@@ -1775,6 +1802,9 @@ function getRoleDisplayName(role) {
 
 function getRoleAvatarUrl(role, name) {
     const r = (role || currentUserRole || '').toLowerCase();
+    if (isKawanLamaUser(r)) {
+        return '/assets/avatars/admin_branch.svg';
+    }
     if (r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' || r.includes('dm2') || r.includes('traffic')) {
         return '/assets/avatars/admin_dm2.svg';
     }
@@ -1791,6 +1821,10 @@ window.getRoleAvatarUrl = getRoleAvatarUrl;
 function isTabAllowedForRole(role, viewId) {
     if (!role) return false;
     const r = String(role).toLowerCase();
+
+    if (isKawanLamaUser(r)) {
+        return viewId === 'dashboard';
+    }
 
     if (viewId === 'customers' && (
         r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' ||
@@ -1923,7 +1957,41 @@ function applyRoleAccessControl() {
     });
     if (navCustomers) navCustomers.style.display = isTabAllowedForRole(currentUserRole, 'customers') ? '' : 'none';
 
-    if (r === 'sales_admin' || r === 'sales') {
+    document.querySelectorAll('.sidebar-accordion-group').forEach(el => {
+        el.style.display = '';
+    });
+    const sidebarSearchWrapper = document.querySelector('.sidebar-search-wrapper');
+    const sidebarCollapsedSearchIcon = document.querySelector('.sidebar-collapsed-search-icon');
+    if (sidebarSearchWrapper) sidebarSearchWrapper.style.display = '';
+    if (sidebarCollapsedSearchIcon) sidebarCollapsedSearchIcon.style.display = '';
+
+    const recentSwitchSelected = document.getElementById('recent-switch-selected');
+    const recentSelectAll = document.getElementById('recent-select-all');
+    const recentSelectAllTh = recentSelectAll ? recentSelectAll.closest('th') : null;
+    const priorityAlertsClearBtn = document.querySelector('#view-dashboard .is-delete');
+    if (recentSwitchSelected) recentSwitchSelected.style.display = '';
+    if (recentSelectAll) recentSelectAll.style.display = '';
+    if (recentSelectAllTh) recentSelectAllTh.style.display = '';
+    if (priorityAlertsClearBtn) priorityAlertsClearBtn.style.display = '';
+
+    if (isKawanLamaUser(r)) {
+        document.querySelectorAll('.sidebar-accordion-group').forEach(el => {
+            el.style.display = 'none';
+        });
+        if (sidebarSearchWrapper) sidebarSearchWrapper.style.display = 'none';
+        if (sidebarCollapsedSearchIcon) sidebarCollapsedSearchIcon.style.display = 'none';
+        if (navDashboard) navDashboard.style.display = '';
+        if (navSettings) navSettings.style.display = 'none';
+        if (recentSwitchSelected) recentSwitchSelected.style.display = 'none';
+        if (recentSelectAll) recentSelectAll.style.display = 'none';
+        if (recentSelectAllTh) recentSelectAllTh.style.display = 'none';
+        if (priorityAlertsClearBtn) priorityAlertsClearBtn.style.display = 'none';
+
+        const activeSection = document.querySelector('.view-section.active');
+        if (activeSection && activeSection.id !== 'view-dashboard' && typeof switchTab === 'function') {
+            switchTab('dashboard');
+        }
+    } else if (r === 'sales_admin' || r === 'sales') {
         if (navImportSpk) navImportSpk.style.display = 'none';
         if (navImportSj) navImportSj.style.display = 'none';
         if (navDispatch) navDispatch.style.display = 'none';
@@ -3284,7 +3352,7 @@ function updateGlobalStats(options = {}) {
             }
         }
 
-        const filteredTrips = allCurrentTrips.filter(t => {
+        const filteredTrips = getScopedTrips(allCurrentTrips).filter(t => {
             if (!t || t.status === 'pool') return false;
             if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) {
                 return false;
@@ -5033,7 +5101,8 @@ function executeRenderRecentShipments(filter = null) {
         }
     }
 
-    (allCurrentTrips || []).forEach(t => {
+    const scopedTripsForTable = typeof getScopedTrips === 'function' ? getScopedTrips(allCurrentTrips) : (allCurrentTrips || []);
+    scopedTripsForTable.forEach(t => {
         if (!t || t.status === 'pool') return;
         if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) {
             return;
@@ -5250,15 +5319,17 @@ function executeRenderRecentShipments(filter = null) {
         }
     });
 
+    const canManage = typeof canManageShipments === 'function' ? canManageShipments(typeof currentUserRole !== 'undefined' ? currentUserRole : '') : true;
+    const isKawanLama = typeof isKawanLamaUser === 'function' ? isKawanLamaUser(typeof currentUserRole !== 'undefined' ? currentUserRole : '') : false;
     const escHtml = (typeof escapeClientHtml === 'function') ? escapeClientHtml : (t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
     const rowsHtml = [];
     rowsToRender.forEach(s => {
         const localWorkflow = window.WTRACK_LOCAL_SANDBOX && window.DispatchWorkflow;
         const workflowRef = {tripId:s.tripId,destinationIndex:s.destinationIndex,deliveryId:s.deliveryId,noSJ:s.noSJ === '-' ? '' : s.noSJ,locationName:s.destinationName};
-        const editAddressButton = localWorkflow ? `<button type="button" class="workflow-icon" title="Edit alamat kirim" aria-label="Edit alamat kirim" onclick="DispatchWorkflow.editAddress(${localWorkflow.argument(workflowRef)})">${localWorkflow.icon('edit')}</button>` : '';
+        const editAddressButton = (canManage && localWorkflow) ? `<button type="button" class="workflow-icon" title="Edit alamat kirim" aria-label="Edit alamat kirim" onclick="DispatchWorkflow.editAddress(${localWorkflow.argument(workflowRef)})">${localWorkflow.icon('edit')}</button>` : '';
         const displayAddress = localWorkflow ? localWorkflow.escape(s.fullAddress) : s.fullAddress;
         const displayPendingReason = localWorkflow ? localWorkflow.escape(s.pendingReason) : s.pendingReason;
-        const uploadBtn = `<button class="btn btn-sm btn-link text-primary p-0 ms-1 text-decoration-none" onclick="openManualUploadModal('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')" title="Upload Foto PoD Manual Admin"><i class="bi bi-upload"></i></button>`;
+        const uploadBtn = canManage ? `<button class="btn btn-sm btn-link text-primary p-0 ms-1 text-decoration-none" onclick="openManualUploadModal('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')" title="Upload Foto PoD Manual Admin"><i class="bi bi-upload"></i></button>` : '';
 
         let podCellHtml = '';
         const allPhotosList = [];
@@ -5304,12 +5375,14 @@ function executeRenderRecentShipments(filter = null) {
             statusBadgeHtml = `<span class="badge bg-danger text-white fw-bold px-2 py-1"><i class="bi bi-x-circle me-1"></i> PENDING (KLIEN TUTUP)</span>`;
         } else if (s.isPendingApproval) {
             trStyle = 'style="background: #FFF7ED !important; border-left: 4px solid #F97316 !important;"';
-            statusBadgeHtml = `
-                <span class="badge bg-warning text-dark fw-bold px-2 py-1 mb-1 d-block"><i class="bi bi-hourglass-split me-1"></i> APPROVAL PENDING</span>
+            const approvalActions = canManage ? `
                 <div class="d-flex gap-1 mt-1">
                     <button class="btn btn-xs btn-success py-0.5 px-2 fw-bold" style="font-size: 0.68rem;" onclick="approveDestinationPending('${s.tripId}', ${s.stopIndex})"><i class="bi bi-check me-1"></i>Setujui</button>
                     <button class="btn btn-xs btn-outline-danger py-0.5 px-2 fw-bold" style="font-size: 0.68rem;" onclick="rejectDestinationPending('${s.tripId}', ${s.stopIndex})"><i class="bi bi-x me-1"></i>Tolak</button>
-                </div>`;
+                </div>` : '';
+            statusBadgeHtml = `
+                <span class="badge bg-warning text-dark fw-bold px-2 py-1 mb-1 d-block"><i class="bi bi-hourglass-split me-1"></i> APPROVAL PENDING</span>
+                ${approvalActions}`;
         }
 
         const vType = (typeof getCourierVehicleType === 'function') ? getCourierVehicleType(s.courierId, s.carrier) : 'motor';
@@ -5319,8 +5392,12 @@ function executeRenderRecentShipments(filter = null) {
             const isGenap = isEvenPlate(s.vehiclePlate);
             const ganjilGenapLabel = isGenap ? 'Genap (Kuning Soft)' : 'Ganjil (Biru Soft)';
             const plateColor = isGenap ? '#854d0e' : '#1d4ed8';
-            vehicleBadgeHtml = `<div class="font-mono cursor-pointer mt-0.5" style="font-size: 11.5px; font-weight: 400; color: ${plateColor};" onclick="adminChangeTripVehicle('${s.tripId}', '${s.vehiclePlate}')" title="Klik untuk ganti armada mobil (Admin) - Plat ${ganjilGenapLabel}">${s.vehiclePlate}</div>`;
-        } else if (isDriver) {
+            if (canManage) {
+                vehicleBadgeHtml = `<div class="font-mono cursor-pointer mt-0.5" style="font-size: 11.5px; font-weight: 400; color: ${plateColor};" onclick="adminChangeTripVehicle('${s.tripId}', '${s.vehiclePlate}')" title="Klik untuk ganti armada mobil (Admin) - Plat ${ganjilGenapLabel}">${s.vehiclePlate}</div>`;
+            } else {
+                vehicleBadgeHtml = `<div class="font-mono mt-0.5" style="font-size: 11.5px; font-weight: 400; color: ${plateColor};">${s.vehiclePlate}</div>`;
+            }
+        } else if (isDriver && canManage) {
             vehicleBadgeHtml = `<div class="text-muted cursor-pointer mt-0.5" style="font-size: 11.5px; font-weight: 400;" onclick="adminChangeTripVehicle('${s.tripId}', '')" title="Klik untuk tentukan armada mobil (Admin)">+ Mobil</div>`;
         }
 
@@ -5329,7 +5406,16 @@ function executeRenderRecentShipments(filter = null) {
             ? `<img src="${carrierAvatarUrl}" alt="" style="width:22px;height:22px;border-radius:50%;object-fit:cover;margin-right:6px;border:1px solid #cbd5e1;vertical-align:middle;" onerror="this.style.display='none'">`
             : '';
 
-        const selectionCell = window.BulkAssignment ? `<td class="text-center"><input type="checkbox" class="form-check-input shipment-select m-0" style="width:14px;height:14px;cursor:pointer" aria-label="Pilih pengantaran ${escapeCourierText(s.destinationName)}" data-key="${escapeCourierText(BulkAssignment.keyOf(s))}" ${BulkAssignment.isSelected(s) ? 'checked' : ''} onchange="BulkAssignment.toggle(this.dataset.key, this.checked)"></td>` : '';
+        const selectionCell = (!isKawanLama && window.BulkAssignment) ? `<td class="text-center"><input type="checkbox" class="form-check-input shipment-select m-0" style="width:14px;height:14px;cursor:pointer" aria-label="Pilih pengantaran ${escapeCourierText(s.destinationName)}" data-key="${escapeCourierText(BulkAssignment.keyOf(s))}" ${BulkAssignment.isSelected(s) ? 'checked' : ''} onchange="BulkAssignment.toggle(this.dataset.key, this.checked)"></td>` : '';
+        const actionCellHtml = canManage ? `
+                <div class="d-inline-flex gap-1 align-items-center">
+                    <button type="button" class="wtrack-action-icon is-switch" onclick="openSwitchCourierModal('${s.tripId}', ${s.stopIndex}, '${s.carrier.replace(/'/g, "\\'")}', '${s.destinationName.replace(/'/g, "\\'")}', '${s.displayId}', '${s.courierId || ''}')" title="Switch / Ganti Kurir & Driver" aria-label="Switch Kurir">
+                        <i class="bi bi-arrow-left-right"></i>
+                    </button>
+                    <button type="button" class="wtrack-action-icon is-delete" onclick="${localWorkflow ? `DispatchWorkflow.confirmUnassign(this,${localWorkflow.argument(workflowRef)})` : `deleteDestinationStop('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')`}" title="Hapus Titik Pengantaran Ini" aria-label="Hapus Titik Pengantaran">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>` : '<span class="text-muted extra-small">View</span>';
         rowsHtml.push(`<tr ${trStyle}>
             ${selectionCell}
             <td class="fw-normal text-muted extra-small text-nowrap" style="white-space: nowrap;">${s.dateStr}</td>
@@ -5351,14 +5437,7 @@ function executeRenderRecentShipments(filter = null) {
             <td class="text-nowrap" style="white-space: nowrap;">${statusBadgeHtml}</td>
             <td class="text-nowrap" style="white-space: nowrap;"><small class="fw-normal text-secondary">${s.eta}</small></td>
             <td class="text-nowrap">
-                <div class="d-inline-flex gap-1 align-items-center">
-                    <button type="button" class="wtrack-action-icon is-switch" onclick="openSwitchCourierModal('${s.tripId}', ${s.stopIndex}, '${s.carrier.replace(/'/g, "\\'")}', '${s.destinationName.replace(/'/g, "\\'")}', '${s.displayId}', '${s.courierId || ''}')" title="Switch / Ganti Kurir & Driver" aria-label="Switch Kurir">
-                        <i class="bi bi-arrow-left-right"></i>
-                    </button>
-                    <button type="button" class="wtrack-action-icon is-delete" onclick="${localWorkflow ? `DispatchWorkflow.confirmUnassign(this,${localWorkflow.argument(workflowRef)})` : `deleteDestinationStop('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')`}" title="Hapus Titik Pengantaran Ini" aria-label="Hapus Titik Pengantaran">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                </div>
+                ${actionCellHtml}
             </td>
         </tr>`);
     });
@@ -5771,7 +5850,8 @@ async function exportRecentShipmentsToExcel() {
 
     const exportData = [];
 
-    (allCurrentTrips || []).forEach(t => {
+    const scopedTripsForTable = typeof getScopedTrips === 'function' ? getScopedTrips(allCurrentTrips) : (allCurrentTrips || []);
+    scopedTripsForTable.forEach(t => {
         if (!t || t.status === 'pool') return;
         if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) {
             return;
@@ -7190,6 +7270,8 @@ function initAuthListener() {
                         if (!uRole || uRole === 'courier' || uRole === 'kurir' || uEmail.includes('pbseventeensc')) {
                             if (uEmail.includes('sales')) {
                                 uRole = 'sales_admin';
+                            } else if (uEmail.includes('kawanlama') || uEmail.includes('kawan_lama') || uEmail.includes('klg')) {
+                                uRole = 'kawan_lama';
                             } else if (uEmail.includes('dm2')) {
                                 uRole = 'admin_dm2';
                             } else if (uEmail.includes('branch') || uEmail.includes('cikokol')) {
@@ -7215,6 +7297,10 @@ function initAuthListener() {
                         } else if (currentUserRole === 'admin_dm2' || currentUserRole === 'dm2' || currentUserRole === 'admintrafficdm2' || currentUserRole === 'traffic_dm2' || (currentUserRole || '').includes('dm2') || (currentUserRole || '').includes('traffic')) {
                             if (branchWrapper) {
                                 branchWrapper.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-shield-check me-1"></i> Traffic DM2</span>`;
+                            }
+                        } else if (isKawanLamaUser(currentUserRole)) {
+                            if (branchWrapper) {
+                                branchWrapper.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building-check me-1"></i> Kawan Lama Group</span>`;
                             }
                         } else {
                             if (branchSelect) branchSelect.value = 'all';

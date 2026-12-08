@@ -167,7 +167,10 @@
 
     function collectTripData() {
         // The trips snapshot is authoritative. Pool and browser caches are not assignments.
-        const trips = Array.isArray(root.allCurrentTrips) ? root.allCurrentTrips : [];
+        const rawTrips = Array.isArray(root.allCurrentTrips) ? root.allCurrentTrips : [];
+        const trips = (root.KawanLamaScope && typeof root.KawanLamaScope.filterTripsForRole === 'function')
+            ? root.KawanLamaScope.filterTripsForRole(rawTrips, root.currentUserRole)
+            : rawTrips;
         const clients = root.getCustomerMasterRows?.() || [];
         const byAddress = new Map();
         clients.forEach(client => {
@@ -1118,7 +1121,11 @@
         let distance = 0;
         if (typeof root.calculateAccurateTripKM === 'function') {
             const seen = new Set();
-            (root.allCurrentTrips || []).forEach(trip => {
+            const rawTrips = Array.isArray(root.allCurrentTrips) ? root.allCurrentTrips : [];
+            const scopedTrips = (root.KawanLamaScope && typeof root.KawanLamaScope.filterTripsForRole === 'function')
+                ? root.KawanLamaScope.filterTripsForRole(rawTrips, root.currentUserRole)
+                : rawTrips;
+            scopedTrips.forEach(trip => {
                 const id = trip.id || trip.tripId;
                 if (seen.has(id)) return;
                 seen.add(id);

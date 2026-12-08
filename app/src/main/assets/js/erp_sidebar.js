@@ -37,6 +37,12 @@
     }
 
     function filterSidebarMenus(query) {
+        if (window.KawanLamaScope && typeof window.KawanLamaScope.isKawanLamaRole === 'function' && window.KawanLamaScope.isKawanLamaRole(window.currentUserRole)) {
+            document.querySelectorAll('.sidebar-accordion-group').forEach(g => {
+                g.style.display = 'none';
+            });
+            return;
+        }
         const q = (query || '').toLowerCase().trim();
         const groups = document.querySelectorAll('.sidebar-accordion-group');
 
@@ -75,6 +81,12 @@
     }
 
     function openModulePlaceholder(title, category, el) {
+        if (typeof window.isTabAllowedForRole === 'function' && typeof window.currentUserRole !== 'undefined') {
+            if (!window.isTabAllowedForRole(window.currentUserRole, 'placeholder')) {
+                if (typeof window.showToast === 'function') window.showToast('⚠️ Akses dibatasi.');
+                return;
+            }
+        }
         // Sembunyikan seluruh view section
         document.querySelectorAll('.view-section').forEach(v => {
             v.classList.remove('active');

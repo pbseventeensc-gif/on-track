@@ -331,10 +331,20 @@ window.liveDestinationMarkerInstances = window.liveDestinationMarkerInstances ||
 function updateMapMarkers(filter = "") {
     const search = filter.toLowerCase();
 
+    const rawTrips = (typeof allCurrentTrips !== 'undefined' && Array.isArray(allCurrentTrips)) ? allCurrentTrips : [];
+    const scopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
+        ? window.KawanLamaScope.filterTripsForRole(rawTrips, window.currentUserRole)
+        : rawTrips;
+    const todayScopedTrips = scopedTrips.filter(t => typeof isMonitorTripToday !== 'function' || isMonitorTripToday(t));
+    const allowedCouriers = (window.KawanLamaScope && typeof window.KawanLamaScope.getAllowedCourierIdsForRole === 'function')
+        ? window.KawanLamaScope.getAllowedCourierIdsForRole(todayScopedTrips, window.currentUserRole)
+        : null;
+
     // 1. Render Online Couriers / Drivers (Flicker-Free smooth in-place update)
     const activeCourierKeys = new Set();
     if (typeof currentOnlineCouriers !== 'undefined') {
         for (const id in currentOnlineCouriers) {
+            if (allowedCouriers && !allowedCouriers.has(id)) continue;
             if (typeof isCourierInActiveBranch === 'function' && !isCourierInActiveBranch(id)) continue;
 
             // DRIVER FOCUS MODE: If a driver is focused, hide all other drivers/couriers
@@ -459,11 +469,11 @@ function updateMapMarkers(filter = "") {
     // 2. Render Trip Destination Stops (WITHOUT Polyline Route Lines)
     const activeDestKeys = new Set();
     const courierStopCounters = {};
-    if (typeof allCurrentTrips !== 'undefined') {
+    if (scopedTrips.length > 0) {
         const now = new Date();
         const todayDayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
-        allCurrentTrips.forEach(t => {
+        scopedTrips.forEach(t => {
             if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
 
             // DRIVER FOCUS MODE: If a driver is focused, hide all destination stops for other drivers/couriers
@@ -641,10 +651,17 @@ function toggleHeatmap() {
     }
 
     const points = [];
+    const rawTrips = (typeof allCurrentTrips !== 'undefined' && Array.isArray(allCurrentTrips)) ? allCurrentTrips : [];
+    const scopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
+        ? window.KawanLamaScope.filterTripsForRole(rawTrips, window.currentUserRole)
+        : rawTrips;
+    const allowedCouriers = (window.KawanLamaScope && typeof window.KawanLamaScope.getAllowedCourierIdsForRole === 'function')
+        ? window.KawanLamaScope.getAllowedCourierIdsForRole(scopedTrips, window.currentUserRole)
+        : null;
 
     // 1. Destination & delivery density points
-    if (typeof allCurrentTrips !== 'undefined') {
-        allCurrentTrips.forEach(t => {
+    if (scopedTrips.length > 0) {
+        scopedTrips.forEach(t => {
             if (t.destinations) {
                 t.destinations.forEach(d => {
                     const lat = parseFloat(d.latitude || d.lat);
@@ -661,6 +678,7 @@ function toggleHeatmap() {
     // 2. Real-time online courier locations
     if (typeof currentOnlineCouriers !== 'undefined') {
         for (const cId in currentOnlineCouriers) {
+            if (allowedCouriers && !allowedCouriers.has(cId)) continue;
             const c = currentOnlineCouriers[cId];
             if (c && c.lat && c.lng) {
                 const lat = parseFloat(c.lat);
