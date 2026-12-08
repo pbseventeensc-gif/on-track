@@ -4735,6 +4735,89 @@
         startProofCameraStream().catch(() => {});
     }
 
+    function formatProofPhotoTimestamp(date = new Date()) {
+        const d = date instanceof Date ? date : new Date(date);
+        const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+        const parts = new Intl.DateTimeFormat('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hourCycle: 'h23'
+        }).formatToParts(safeDate);
+        const getPart = (type) => {
+            const found = parts.find(p => p.type === type);
+            return found ? found.value : '';
+        };
+        const day = getPart('day');
+        const month = getPart('month');
+        const year = getPart('year');
+        const rawHour = getPart('hour');
+        const hour = rawHour === '24' ? '00' : rawHour;
+        const minute = getPart('minute');
+        const second = getPart('second');
+        return `${day} ${month} ${year} • ${hour}:${minute}:${second} WIB`;
+    }
+
+    function shouldStampProofPhoto(previewId) {
+        return Boolean(previewId && (previewId.includes('sj') || previewId.includes('barang')));
+    }
+
+    function drawProofPhotoTimestamp(ctx, width, height, date = new Date()) {
+        if (!ctx || !(width > 0) || !(height > 0)) return;
+        const label = formatProofPhotoTimestamp(date);
+        const margin = Math.max(10, Math.round(Math.min(width, height) * 0.02));
+        let fontSize = Math.max(14, Math.min(28, Math.round(width * 0.028)));
+        const fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+        ctx.save();
+        ctx.font = `600 ${fontSize}px ${fontFamily}`;
+        let padX = Math.max(10, Math.round(fontSize * 0.55));
+        let textWidth = ctx.measureText(label).width;
+        const maxPillWidth = Math.max(40, width - margin * 2);
+        if (textWidth + padX * 2 > maxPillWidth && textWidth > 0) {
+            const scale = (maxPillWidth - padX * 2) / textWidth;
+            fontSize = Math.max(10, Math.floor(fontSize * scale));
+            ctx.font = `600 ${fontSize}px ${fontFamily}`;
+            padX = Math.max(8, Math.round(fontSize * 0.55));
+            textWidth = ctx.measureText(label).width;
+        }
+
+        const padY = Math.max(6, Math.round(fontSize * 0.35));
+        const pillW = Math.min(maxPillWidth, Math.ceil(textWidth + padX * 2));
+        const pillH = Math.ceil(fontSize + padY * 2);
+        const x = Math.max(margin, width - margin - pillW);
+        const y = Math.max(margin, height - margin - pillH);
+        const radius = Math.min(8, Math.floor(pillH / 2));
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + pillW - radius, y);
+        ctx.quadraticCurveTo(x + pillW, y, x + pillW, y + radius);
+        ctx.lineTo(x + pillW, y + pillH - radius);
+        ctx.quadraticCurveTo(x + pillW, y + pillH, x + pillW - radius, y + pillH);
+        ctx.lineTo(x + radius, y + pillH);
+        ctx.quadraticCurveTo(x, y + pillH, x, y + pillH - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 2;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 1;
+        ctx.fillText(label, x + padX, y + pillH / 2);
+        ctx.restore();
+    }
+
     function takeLiveCameraSnapshot() {
         const video = document.getElementById('proof-camera-video');
         const canvas = document.getElementById('proof-camera-canvas');
@@ -4751,6 +4834,9 @@
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(video, 0, 0, w, h);
+        if (shouldStampProofPhoto(activeCameraTarget.previewId)) {
+            drawProofPhotoTimestamp(ctx, w, h);
+        }
         const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
 
         applyCapturedPhotoDataUrl(dataUrl, activeCameraTarget.previewId, activeCameraTarget.boxId);
@@ -4960,7 +5046,7 @@
         }
     }
 
-    function compressImageFileToDataUrl(file, maxWidth = 800, quality = 0.6) {
+    function compressImageFileToDataUrl(file, maxWidth = 800, quality = 0.6, options = {}) {
         return new Promise((resolve) => {
             if (!file) return resolve('');
             const reader = new FileReader();
@@ -4979,6 +5065,9 @@
                     canvas.height = h;
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, w, h);
+                    if (options && options.addTimestamp) {
+                        drawProofPhotoTimestamp(ctx, w, h, options.timestamp);
+                    }
                     const compressed = canvas.toDataURL('image/jpeg', quality);
                     resolve(compressed);
                 };
@@ -5010,7 +5099,9 @@
                 }
             }
             showToast("Mengompresi foto...");
-            const compressed = await compressImageFileToDataUrl(file, 1000, 0.65);
+            const compressed = await compressImageFileToDataUrl(file, 1000, 0.65, {
+                addTimestamp: shouldStampProofPhoto(previewId)
+            });
             applyCapturedPhotoDataUrl(compressed, previewId, boxId);
         }
     }
@@ -5405,7 +5496,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="3cd2b952978ec1e4"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="5907fe33cc588810"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

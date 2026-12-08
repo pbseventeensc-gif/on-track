@@ -3528,12 +3528,92 @@ function renderQueue() {
     }
 }
 
-async function compressImageFile(file, maxDimension = 900, quality = 0.65) {
+function formatProofPhotoTimestamp(date = new Date()) {
+    const d = date instanceof Date ? date : new Date(date);
+    const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+    const parts = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23'
+    }).formatToParts(safeDate);
+    const getPart = (type) => {
+        const found = parts.find(p => p.type === type);
+        return found ? found.value : '';
+    };
+    const day = getPart('day');
+    const month = getPart('month');
+    const year = getPart('year');
+    const rawHour = getPart('hour');
+    const hour = rawHour === '24' ? '00' : rawHour;
+    const minute = getPart('minute');
+    const second = getPart('second');
+    return `${day} ${month} ${year} • ${hour}:${minute}:${second} WIB`;
+}
+
+function drawProofPhotoTimestamp(ctx, width, height, date = new Date()) {
+    if (!ctx || !(width > 0) || !(height > 0)) return;
+    const label = formatProofPhotoTimestamp(date);
+    const margin = Math.max(10, Math.round(Math.min(width, height) * 0.02));
+    let fontSize = Math.max(14, Math.min(28, Math.round(width * 0.028)));
+    const fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+    ctx.save();
+    ctx.font = `600 ${fontSize}px ${fontFamily}`;
+    let padX = Math.max(10, Math.round(fontSize * 0.55));
+    let textWidth = ctx.measureText(label).width;
+    const maxPillWidth = Math.max(40, width - margin * 2);
+    if (textWidth + padX * 2 > maxPillWidth && textWidth > 0) {
+        const scale = (maxPillWidth - padX * 2) / textWidth;
+        fontSize = Math.max(10, Math.floor(fontSize * scale));
+        ctx.font = `600 ${fontSize}px ${fontFamily}`;
+        padX = Math.max(8, Math.round(fontSize * 0.55));
+        textWidth = ctx.measureText(label).width;
+    }
+
+    const padY = Math.max(6, Math.round(fontSize * 0.35));
+    const pillW = Math.min(maxPillWidth, Math.ceil(textWidth + padX * 2));
+    const pillH = Math.ceil(fontSize + padY * 2);
+    const x = Math.max(margin, width - margin - pillW);
+    const y = Math.max(margin, height - margin - pillH);
+    const radius = Math.min(8, Math.floor(pillH / 2));
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + pillW - radius, y);
+    ctx.quadraticCurveTo(x + pillW, y, x + pillW, y + radius);
+    ctx.lineTo(x + pillW, y + pillH - radius);
+    ctx.quadraticCurveTo(x + pillW, y + pillH, x + pillW - radius, y + pillH);
+    ctx.lineTo(x + radius, y + pillH);
+    ctx.quadraticCurveTo(x, y + pillH, x, y + pillH - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 2;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 1;
+    ctx.fillText(label, x + padX, y + pillH / 2);
+    ctx.restore();
+}
+
+async function compressImageFile(file, maxDimension = 900, quality = 0.65, options = {}) {
     return new Promise((resolve) => {
         if (!file || !file.type || !file.type.startsWith('image/')) {
             return resolve(file);
         }
-        if (file.__isCompressed || file.size < 90 * 1024) {
+        const shouldStamp = Boolean(options && options.addTimestamp && !file.__isTimestamped);
+        if (!shouldStamp && (file.__isCompressed || file.size < 90 * 1024)) {
             return resolve(file);
         }
 
@@ -3561,6 +3641,9 @@ async function compressImageFile(file, maxDimension = 900, quality = 0.65) {
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
+                if (shouldStamp) {
+                    drawProofPhotoTimestamp(ctx, width, height, options.timestamp);
+                }
 
                 canvas.toBlob(
                     (blob) => {
@@ -3570,6 +3653,7 @@ async function compressImageFile(file, maxDimension = 900, quality = 0.65) {
                                 lastModified: Date.now()
                             });
                             compressedFile.__isCompressed = true;
+                            if (shouldStamp) compressedFile.__isTimestamped = true;
                             console.log(`[JS Compress] Compressed ${file.size} -> ${compressedFile.size} bytes`);
                             resolve(compressedFile);
                         } else {
@@ -5446,7 +5530,9 @@ async function submitManualUploadPhoto() {
 
         let doneCount = 0;
         const uploadPromises = fileList.map(async (file) => {
-            const targetFile = await compressImageFile(file, 900, 0.65);
+            const targetFile = await compressImageFile(file, 900, 0.65, {
+                addTimestamp: category === 'sj' || category === 'item'
+            });
             const photoUrl = await uploadFileToCloudinaryOrFirebase(targetFile);
             doneCount++;
             if (statusEl) {
