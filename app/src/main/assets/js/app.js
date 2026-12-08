@@ -3555,34 +3555,61 @@ function formatProofPhotoTimestamp(date = new Date()) {
     return `${day} ${month} ${year} • ${hour}:${minute}:${second} WIB`;
 }
 
-function drawProofPhotoTimestamp(ctx, width, height, date = new Date()) {
+function formatProofPhotoCoords(lat, lng) {
+    const latNum = parseFloat(lat);
+    const lngNum = parseFloat(lng);
+    if (!Number.isFinite(latNum) || !Number.isFinite(lngNum) || (latNum === 0 && lngNum === 0)) {
+        return '';
+    }
+    return `Lat: ${latNum.toFixed(6)}, Lng: ${lngNum.toFixed(6)}`;
+}
+
+function drawProofPhotoTimestamp(ctx, width, height, date = new Date(), meta = {}) {
     if (!ctx || !(width > 0) || !(height > 0)) return;
-    const label = formatProofPhotoTimestamp(date);
+    const lines = [];
+    const customerName = String(meta?.customerName || '').replace(/\s+/g, ' ').trim();
+    if (customerName) {
+        lines.push({ text: customerName.length > 48 ? customerName.slice(0, 47) + '…' : customerName, color: '#ffffff', weight: '700' });
+    }
+    lines.push({ text: formatProofPhotoTimestamp(date), color: '#f8fafc', weight: '600' });
+    const coordsLabel = formatProofPhotoCoords(meta?.latitude, meta?.longitude);
+    if (coordsLabel) {
+        lines.push({ text: coordsLabel, color: '#e2e8f0', weight: '600' });
+    }
+
     const margin = Math.max(10, Math.round(Math.min(width, height) * 0.02));
-    let fontSize = Math.max(14, Math.min(28, Math.round(width * 0.028)));
+    let fontSize = Math.max(13, Math.min(24, Math.round(width * 0.025)));
     const fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
     ctx.save();
-    ctx.font = `600 ${fontSize}px ${fontFamily}`;
+    const measureMaxWidth = (size) => {
+        let maxW = 0;
+        for (const line of lines) {
+            ctx.font = `${line.weight} ${size}px ${fontFamily}`;
+            maxW = Math.max(maxW, ctx.measureText(line.text).width);
+        }
+        return maxW;
+    };
+
     let padX = Math.max(10, Math.round(fontSize * 0.55));
-    let textWidth = ctx.measureText(label).width;
+    let maxTextWidth = measureMaxWidth(fontSize);
     const maxPillWidth = Math.max(40, width - margin * 2);
-    if (textWidth + padX * 2 > maxPillWidth && textWidth > 0) {
-        const scale = (maxPillWidth - padX * 2) / textWidth;
-        fontSize = Math.max(10, Math.floor(fontSize * scale));
-        ctx.font = `600 ${fontSize}px ${fontFamily}`;
+    if (maxTextWidth + padX * 2 > maxPillWidth && maxTextWidth > 0) {
+        const scale = (maxPillWidth - padX * 2) / maxTextWidth;
+        fontSize = Math.max(9, Math.floor(fontSize * scale));
         padX = Math.max(8, Math.round(fontSize * 0.55));
-        textWidth = ctx.measureText(label).width;
+        maxTextWidth = measureMaxWidth(fontSize);
     }
 
     const padY = Math.max(6, Math.round(fontSize * 0.35));
-    const pillW = Math.min(maxPillWidth, Math.ceil(textWidth + padX * 2));
-    const pillH = Math.ceil(fontSize + padY * 2);
+    const lineHeight = Math.round(fontSize * 1.28);
+    const pillW = Math.min(maxPillWidth, Math.ceil(maxTextWidth + padX * 2));
+    const pillH = Math.ceil(lines.length * lineHeight + padY * 2);
     const x = Math.max(margin, width - margin - pillW);
     const y = Math.max(margin, height - margin - pillH);
     const radius = Math.min(8, Math.floor(pillH / 2));
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
     ctx.beginPath();
     ctx.moveTo(x + radius, y);
     ctx.lineTo(x + pillW - radius, y);
@@ -3596,14 +3623,17 @@ function drawProofPhotoTimestamp(ctx, width, height, date = new Date()) {
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = 2;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 1;
-    ctx.fillText(label, x + padX, y + pillH / 2);
+    lines.forEach((line, idx) => {
+        ctx.font = `${line.weight} ${fontSize}px ${fontFamily}`;
+        ctx.fillStyle = line.color;
+        ctx.fillText(line.text, x + padX, y + padY + lineHeight * idx + lineHeight / 2);
+    });
     ctx.restore();
 }
 
@@ -3642,7 +3672,7 @@ async function compressImageFile(file, maxDimension = 900, quality = 0.65, optio
                 ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(img, 0, 0, width, height);
                 if (shouldStamp) {
-                    drawProofPhotoTimestamp(ctx, width, height, options.timestamp);
+                    drawProofPhotoTimestamp(ctx, width, height, options.timestamp, options);
                 }
 
                 canvas.toBlob(
@@ -5528,10 +5558,24 @@ async function submitManualUploadPhoto() {
         const activeDb = getDb();
         if (!activeDb) throw new Error("Firestore Database belum terhubung.");
 
+        const tripMeta = Array.isArray(allCurrentTrips) ? allCurrentTrips.find(t => t.id === tripId) : null;
+        const destList = Array.isArray(tripMeta?.destinations) ? tripMeta.destinations : [];
+        const modalLocName = document.getElementById('upload-modal-location-name')?.innerText || '';
+        const matchedIdx = (typeof DeliveryIdentity !== 'undefined' && destList.length)
+            ? DeliveryIdentity.destinationIndex(destList, { stopIndex, destination: modalLocName })
+            : -1;
+        const matchedDest = matchedIdx >= 0 ? destList[matchedIdx] : destList.find(d => Number(d.stopIndex) === stopIndex);
+        const customerName = matchedDest?.customer || matchedDest?.clientName || matchedDest?.locationName || tripMeta?.customer || tripMeta?.clientName || modalLocName;
+        const latitude = matchedDest?.latitude ?? matchedDest?.lat ?? tripMeta?.latitude ?? tripMeta?.lat;
+        const longitude = matchedDest?.longitude ?? matchedDest?.lng ?? tripMeta?.longitude ?? tripMeta?.lng;
+
         let doneCount = 0;
         const uploadPromises = fileList.map(async (file) => {
             const targetFile = await compressImageFile(file, 900, 0.65, {
-                addTimestamp: category === 'sj' || category === 'item'
+                addTimestamp: category === 'sj' || category === 'item',
+                customerName,
+                latitude,
+                longitude
             });
             const photoUrl = await uploadFileToCloudinaryOrFirebase(targetFile);
             doneCount++;

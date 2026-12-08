@@ -4676,15 +4676,27 @@
         const activeShipmentId = (previewId && previewId.includes('pending'))
             ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
             : currentUploadTripId;
+        let gpsCheck = null;
         if (activeShipmentId) {
             showToast("Memeriksa lokasi GPS…");
-            const check = await validateCourierPhotoRadius(activeShipmentId);
-            if (!check.ok) {
-                showProofSaveError(check.error);
+            gpsCheck = await validateCourierPhotoRadius(activeShipmentId);
+            if (!gpsCheck.ok) {
+                showProofSaveError(gpsCheck.error);
                 return;
             }
+            if (gpsCheck.skipped === 'no_coords' && !(typeof gpsConfig !== 'undefined' && gpsConfig?.coords) && typeof getFreshCourierPosition === 'function') {
+                try {
+                    const pos = await getFreshCourierPosition();
+                    gpsCheck = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                } catch (_) {}
+            }
         }
-        activeCameraTarget = { previewId, boxId, inputId };
+        activeCameraTarget = {
+            previewId,
+            boxId,
+            inputId,
+            stampMeta: resolveProofPhotoStampMeta(activeShipmentId, gpsCheck)
+        };
 
         // Jika kamera WebRTC tersedia, buka viewfinder kamera langsung agar 100% jalan di semua HP Android & Browser
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -4766,34 +4778,78 @@
         return Boolean(previewId && (previewId.includes('sj') || previewId.includes('barang')));
     }
 
-    function drawProofPhotoTimestamp(ctx, width, height, date = new Date()) {
+    function formatProofPhotoCoords(lat, lng) {
+        const latNum = parseFloat(lat);
+        const lngNum = parseFloat(lng);
+        if (!Number.isFinite(latNum) || !Number.isFinite(lngNum) || (latNum === 0 && lngNum === 0)) {
+            return '';
+        }
+        return `Lat: ${latNum.toFixed(6)}, Lng: ${lngNum.toFixed(6)}`;
+    }
+
+    function resolveProofPhotoStampMeta(shipmentId, gpsCheck = null) {
+        const target = (shipmentId && typeof masterShipments !== 'undefined' && Array.isArray(masterShipments))
+            ? masterShipments.find(s => s.id === shipmentId)
+            : null;
+        const modalStoreName = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+            ? (document.getElementById('upload-modal-store-name')?.innerText || '')
+            : '';
+        const rawName = String(target?.customer || target?.clientName || target?.destination || modalStoreName || '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const customerName = rawName.length > 48 ? rawName.slice(0, 47) + '…' : rawName;
+        const cachedCoords = (typeof gpsConfig !== 'undefined' && gpsConfig?.coords) ? gpsConfig.coords : null;
+        const latitude = gpsCheck?.lat ?? cachedCoords?.lat ?? target?.latitude ?? target?.lat;
+        const longitude = gpsCheck?.lng ?? cachedCoords?.lng ?? target?.longitude ?? target?.lng;
+        return { customerName, latitude, longitude };
+    }
+
+    function drawProofPhotoTimestamp(ctx, width, height, date = new Date(), meta = {}) {
         if (!ctx || !(width > 0) || !(height > 0)) return;
-        const label = formatProofPhotoTimestamp(date);
+        const lines = [];
+        const customerName = String(meta?.customerName || '').replace(/\s+/g, ' ').trim();
+        if (customerName) {
+            lines.push({ text: customerName, color: '#ffffff', weight: '700' });
+        }
+        lines.push({ text: formatProofPhotoTimestamp(date), color: '#f8fafc', weight: '600' });
+        const coordsLabel = formatProofPhotoCoords(meta?.latitude, meta?.longitude);
+        if (coordsLabel) {
+            lines.push({ text: coordsLabel, color: '#e2e8f0', weight: '600' });
+        }
+
         const margin = Math.max(10, Math.round(Math.min(width, height) * 0.02));
-        let fontSize = Math.max(14, Math.min(28, Math.round(width * 0.028)));
+        let fontSize = Math.max(13, Math.min(24, Math.round(width * 0.025)));
         const fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
         ctx.save();
-        ctx.font = `600 ${fontSize}px ${fontFamily}`;
+        const measureMaxWidth = (size) => {
+            let maxW = 0;
+            for (const line of lines) {
+                ctx.font = `${line.weight} ${size}px ${fontFamily}`;
+                maxW = Math.max(maxW, ctx.measureText(line.text).width);
+            }
+            return maxW;
+        };
+
         let padX = Math.max(10, Math.round(fontSize * 0.55));
-        let textWidth = ctx.measureText(label).width;
+        let maxTextWidth = measureMaxWidth(fontSize);
         const maxPillWidth = Math.max(40, width - margin * 2);
-        if (textWidth + padX * 2 > maxPillWidth && textWidth > 0) {
-            const scale = (maxPillWidth - padX * 2) / textWidth;
-            fontSize = Math.max(10, Math.floor(fontSize * scale));
-            ctx.font = `600 ${fontSize}px ${fontFamily}`;
+        if (maxTextWidth + padX * 2 > maxPillWidth && maxTextWidth > 0) {
+            const scale = (maxPillWidth - padX * 2) / maxTextWidth;
+            fontSize = Math.max(9, Math.floor(fontSize * scale));
             padX = Math.max(8, Math.round(fontSize * 0.55));
-            textWidth = ctx.measureText(label).width;
+            maxTextWidth = measureMaxWidth(fontSize);
         }
 
         const padY = Math.max(6, Math.round(fontSize * 0.35));
-        const pillW = Math.min(maxPillWidth, Math.ceil(textWidth + padX * 2));
-        const pillH = Math.ceil(fontSize + padY * 2);
+        const lineHeight = Math.round(fontSize * 1.28);
+        const pillW = Math.min(maxPillWidth, Math.ceil(maxTextWidth + padX * 2));
+        const pillH = Math.ceil(lines.length * lineHeight + padY * 2);
         const x = Math.max(margin, width - margin - pillW);
         const y = Math.max(margin, height - margin - pillH);
         const radius = Math.min(8, Math.floor(pillH / 2));
 
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
         ctx.beginPath();
         ctx.moveTo(x + radius, y);
         ctx.lineTo(x + pillW - radius, y);
@@ -4807,14 +4863,17 @@
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
         ctx.shadowBlur = 2;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 1;
-        ctx.fillText(label, x + padX, y + pillH / 2);
+        lines.forEach((line, idx) => {
+            ctx.font = `${line.weight} ${fontSize}px ${fontFamily}`;
+            ctx.fillStyle = line.color;
+            ctx.fillText(line.text, x + padX, y + padY + lineHeight * idx + lineHeight / 2);
+        });
         ctx.restore();
     }
 
@@ -4835,7 +4894,8 @@
         const ctx = canvas.getContext('2d');
         ctx.drawImage(video, 0, 0, w, h);
         if (shouldStampProofPhoto(activeCameraTarget.previewId)) {
-            drawProofPhotoTimestamp(ctx, w, h);
+            const meta = activeCameraTarget.stampMeta || resolveProofPhotoStampMeta(currentUploadTripId);
+            drawProofPhotoTimestamp(ctx, w, h, new Date(), meta);
         }
         const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
 
@@ -5066,7 +5126,7 @@
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, w, h);
                     if (options && options.addTimestamp) {
-                        drawProofPhotoTimestamp(ctx, w, h, options.timestamp);
+                        drawProofPhotoTimestamp(ctx, w, h, options.timestamp, options);
                     }
                     const compressed = canvas.toDataURL('image/jpeg', quality);
                     resolve(compressed);
@@ -5089,18 +5149,26 @@
             const activeShipmentId = (previewId && previewId.includes('pending'))
                 ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
                 : currentUploadTripId;
+            let gpsCheck = null;
             if (activeShipmentId) {
                 showToast("Memeriksa lokasi GPS…");
-                const check = await validateCourierPhotoRadius(activeShipmentId);
-                if (!check.ok) {
+                gpsCheck = await validateCourierPhotoRadius(activeShipmentId);
+                if (!gpsCheck.ok) {
                     event.target.value = '';
-                    showProofSaveError(check.error);
+                    showProofSaveError(gpsCheck.error);
                     return;
+                }
+                if (gpsCheck.skipped === 'no_coords' && !(typeof gpsConfig !== 'undefined' && gpsConfig?.coords) && typeof getFreshCourierPosition === 'function') {
+                    try {
+                        const pos = await getFreshCourierPosition();
+                        gpsCheck = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    } catch (_) {}
                 }
             }
             showToast("Mengompresi foto...");
             const compressed = await compressImageFileToDataUrl(file, 1000, 0.65, {
-                addTimestamp: shouldStampProofPhoto(previewId)
+                addTimestamp: shouldStampProofPhoto(previewId),
+                ...resolveProofPhotoStampMeta(activeShipmentId, gpsCheck)
             });
             applyCapturedPhotoDataUrl(compressed, previewId, boxId);
         }
@@ -5496,7 +5564,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="5907fe33cc588810"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="0fc9b01c2d680ffa"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

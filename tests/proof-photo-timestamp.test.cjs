@@ -83,11 +83,22 @@ function createKurirPhotoContext(options = {}) {
         String,
         FileReader: MockFileReader,
         Image: MockImage,
-        activeCameraTarget: options.activeCameraTarget || {previewId: 'preview-img-sj', boxId: 'box-upload-sj', inputId: 'input-camera-sj'},
+        masterShipments: options.masterShipments || [
+            {id: 'trip-1', customer: 'PT Toys Games Indonesia', latitude: -6.21462, longitude: 106.84513}
+        ],
+        currentUploadTripId: options.currentUploadTripId || 'trip-1',
+        gpsConfig: options.gpsConfig || {coords: {lat: -6.215, lng: 106.846}},
+        activeCameraTarget: options.activeCameraTarget || {
+            previewId: 'preview-img-sj',
+            boxId: 'box-upload-sj',
+            inputId: 'input-camera-sj',
+            stampMeta: {customerName: 'PT Toys Games Indonesia', latitude: -6.21462, longitude: 106.84513}
+        },
         document: {
             getElementById(id) {
                 if (id === 'proof-camera-video') return video;
                 if (id === 'proof-camera-canvas') return canvas;
+                if (id === 'upload-modal-store-name') return {innerText: 'Fallback Store'};
                 return null;
             },
             createElement(tag) {
@@ -112,15 +123,45 @@ function createKurirPhotoContext(options = {}) {
 
 test('formatProofPhotoTimestamp formats Asia/Jakarta WIB date/time and normalizes midnight 24 -> 00', () => {
     const {c} = createKurirPhotoContext();
-    // 2026-12-08T17:05:09Z is 2026-12-09 00:05:09 WIB
     const midnightUtc = new Date('2026-12-08T17:05:09Z');
     const formatted = c.formatProofPhotoTimestamp(midnightUtc);
     assert.match(formatted, /^09 Des 2026 • 00:05:09 WIB$/);
     assert.ok(!formatted.includes('24:'), `Should not contain 24:xx, got ${formatted}`);
 
-    // Afternoon WIB: 2026-12-08T08:20:15Z is 15:20:15 WIB
     const afternoonUtc = new Date('2026-12-08T08:20:15Z');
     assert.match(c.formatProofPhotoTimestamp(afternoonUtc), /^08 Des 2026 • 15:20:15 WIB$/);
+});
+
+test('formatProofPhotoCoords formats valid coordinates to 6 decimals and skips invalid/zero coords', () => {
+    const {c} = createKurirPhotoContext();
+    assert.equal(c.formatProofPhotoCoords(-6.21462, 106.84513), 'Lat: -6.214620, Lng: 106.845130');
+    assert.equal(c.formatProofPhotoCoords(0, 0), '');
+    assert.equal(c.formatProofPhotoCoords(NaN, 106.8), '');
+    assert.equal(c.formatProofPhotoCoords(null, undefined), '');
+});
+
+test('resolveProofPhotoStampMeta resolves customer name and prioritizes fresh gpsCheck -> gpsConfig -> target', () => {
+    const {c} = createKurirPhotoContext({
+        masterShipments: [
+            {
+                id: 'trip-long',
+                customer: 'PT Sumber Makmur Sentosa Abadi Jaya Sejahtera Nusantara',
+                latitude: -6.1,
+                longitude: 106.7
+            }
+        ],
+        gpsConfig: {coords: {lat: -6.2, lng: 106.8}}
+    });
+
+    const fromGpsCheck = c.resolveProofPhotoStampMeta('trip-long', {lat: -6.3, lng: 106.9});
+    assert.equal(fromGpsCheck.customerName.length, 48);
+    assert.ok(fromGpsCheck.customerName.endsWith('…'));
+    assert.equal(fromGpsCheck.latitude, -6.3);
+    assert.equal(fromGpsCheck.longitude, 106.9);
+
+    const fromCached = c.resolveProofPhotoStampMeta('trip-long', null);
+    assert.equal(fromCached.latitude, -6.2);
+    assert.equal(fromCached.longitude, 106.8);
 });
 
 test('shouldStampProofPhoto returns true only for sj and barang previews', () => {
@@ -132,15 +173,22 @@ test('shouldStampProofPhoto returns true only for sj and barang previews', () =>
     assert.equal(c.shouldStampProofPhoto(null), false);
 });
 
-test('takeLiveCameraSnapshot stamps WIB timestamp for SJ and Barang, and skips pending', () => {
+test('takeLiveCameraSnapshot stamps customer, WIB timestamp, and coords for SJ and Barang, and skips pending', () => {
     for (const previewId of ['preview-img-sj', 'preview-img-barang']) {
         const {c, calls, capturedPreviews} = createKurirPhotoContext({
-            activeCameraTarget: {previewId, boxId: 'box', inputId: 'input'}
+            activeCameraTarget: {
+                previewId,
+                boxId: 'box',
+                inputId: 'input',
+                stampMeta: {customerName: 'PT Wellen Print', latitude: -6.21462, longitude: 106.84513}
+            }
         });
         c.takeLiveCameraSnapshot();
         const fillTextCalls = calls.filter(call => call.type === 'fillText');
-        assert.equal(fillTextCalls.length, 1, `Expected 1 fillText call for ${previewId}`);
-        assert.match(fillTextCalls[0].text, /\d{2} \w+ \d{4} • \d{2}:\d{2}:\d{2} WIB$/);
+        assert.equal(fillTextCalls.length, 3, `Expected 3 fillText lines for ${previewId}`);
+        assert.equal(fillTextCalls[0].text, 'PT Wellen Print');
+        assert.match(fillTextCalls[1].text, /\d{2} \w+ \d{4} • \d{2}:\d{2}:\d{2} WIB$/);
+        assert.equal(fillTextCalls[2].text, 'Lat: -6.214620, Lng: 106.845130');
         assert.equal(capturedPreviews.length, 1);
     }
 
@@ -152,22 +200,27 @@ test('takeLiveCameraSnapshot stamps WIB timestamp for SJ and Barang, and skips p
     assert.equal(pendingFillText.length, 0);
 });
 
-test('compressImageFileToDataUrl stamps canvas only when addTimestamp is true', async () => {
+test('compressImageFileToDataUrl stamps customer, timestamp, and coords only when addTimestamp is true', async () => {
     const withStamp = createKurirPhotoContext();
     await withStamp.c.compressImageFileToDataUrl({name: 'photo.jpg'}, 1000, 0.65, {
         addTimestamp: true,
-        timestamp: new Date('2026-12-08T08:20:15Z')
+        timestamp: new Date('2026-12-08T08:20:15Z'),
+        customerName: 'Toko Maju Jaya',
+        latitude: -6.175392,
+        longitude: 106.827153
     });
     const stampedText = withStamp.calls.filter(call => call.type === 'fillText');
-    assert.equal(stampedText.length, 1);
-    assert.equal(stampedText[0].text, '08 Des 2026 • 15:20:15 WIB');
+    assert.equal(stampedText.length, 3);
+    assert.equal(stampedText[0].text, 'Toko Maju Jaya');
+    assert.equal(stampedText[1].text, '08 Des 2026 • 15:20:15 WIB');
+    assert.equal(stampedText[2].text, 'Lat: -6.175392, Lng: 106.827153');
 
     const withoutStamp = createKurirPhotoContext();
     await withoutStamp.c.compressImageFileToDataUrl({name: 'photo.jpg'}, 1000, 0.65);
     assert.equal(withoutStamp.calls.filter(call => call.type === 'fillText').length, 0);
 });
 
-test('js/app.js compressImageFile stamps small (<90KB) files when addTimestamp is true and sets __isTimestamped', async () => {
+test('js/app.js compressImageFile stamps customer, timestamp, and coords on small (<90KB) files when addTimestamp is true', async () => {
     const {ctx, calls} = createMockCanvasContext();
     const canvas = {
         width: 0,
@@ -210,19 +263,23 @@ test('js/app.js compressImageFile stamps small (<90KB) files when addTimestamp i
     const smallFile = {name: 'small.jpg', type: 'image/jpeg', size: 15 * 1024};
     const result = await c.compressImageFile(smallFile, 900, 0.65, {
         addTimestamp: true,
-        timestamp: new Date('2026-12-08T08:20:15Z')
+        timestamp: new Date('2026-12-08T08:20:15Z'),
+        customerName: 'PT Admin Manual',
+        latitude: -6.2,
+        longitude: 106.816666
     });
     assert.equal(result.__isTimestamped, true);
     assert.equal(result.__isCompressed, true);
     const fillTextCalls = calls.filter(call => call.type === 'fillText');
-    assert.equal(fillTextCalls.length, 1);
-    assert.equal(fillTextCalls[0].text, '08 Des 2026 • 15:20:15 WIB');
+    assert.equal(fillTextCalls.length, 3);
+    assert.equal(fillTextCalls[0].text, 'PT Admin Manual');
+    assert.equal(fillTextCalls[1].text, '08 Des 2026 • 15:20:15 WIB');
+    assert.equal(fillTextCalls[2].text, 'Lat: -6.200000, Lng: 106.816666');
 
-    // Verify submitManualUploadPhoto passes addTimestamp for sj and item
     assert.match(appSource, /addTimestamp:\s*category === 'sj' \|\| category === 'item'/);
 });
 
-test('synced courier and admin assets contain drawProofPhotoTimestamp', () => {
+test('synced courier and admin assets contain formatProofPhotoCoords', () => {
     const syncedPaths = [
         'kurir-eri.html',
         'kurir-baihaqi.html',
@@ -233,6 +290,6 @@ test('synced courier and admin assets contain drawProofPhotoTimestamp', () => {
     ];
     for (const relPath of syncedPaths) {
         const content = fs.readFileSync(path.join(rootDir, relPath), 'utf8');
-        assert.ok(content.includes('drawProofPhotoTimestamp'), `${relPath} should contain drawProofPhotoTimestamp`);
+        assert.ok(content.includes('formatProofPhotoCoords'), `${relPath} should contain formatProofPhotoCoords`);
     }
 });
