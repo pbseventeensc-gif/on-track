@@ -146,10 +146,31 @@
         return allowed;
     }
 
+    function isKawanLamaPresentationUrl(locationLike) {
+        if (!locationLike) return false;
+        const pathname = String(locationLike.pathname || '').trim().toLowerCase();
+        if (/^\/kawan[-_]?lama\/?$/i.test(pathname)) {
+            return true;
+        }
+        const search = String(locationLike.search || '');
+        if (!search) return false;
+        try {
+            const params = new URLSearchParams(search);
+            for (const key of ['presentation', 'mode', 'view']) {
+                const value = params.get(key);
+                if (value && isKawanLamaRole(value)) {
+                    return true;
+                }
+            }
+        } catch (e) {}
+        return false;
+    }
+
     return {
         KAWAN_LAMA_ROLE,
         KAWAN_LAMA_PATTERNS,
         isKawanLamaRole,
+        isKawanLamaPresentationUrl,
         matchesKawanLamaText,
         isKawanLamaDestination,
         filterTripForRole,

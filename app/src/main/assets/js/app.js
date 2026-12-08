@@ -202,6 +202,16 @@ function isKawanLamaUser(role) {
 }
 window.isKawanLamaUser = isKawanLamaUser;
 
+function isKawanLamaPresentationMode() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    if (window.KawanLamaScope && typeof window.KawanLamaScope.isKawanLamaPresentationUrl === 'function') {
+        return window.KawanLamaScope.isKawanLamaPresentationUrl(window.location);
+    }
+    const pathname = String(window.location.pathname || '').toLowerCase();
+    return /^\/kawan[-_]?lama\/?$/i.test(pathname);
+}
+window.isKawanLamaPresentationMode = isKawanLamaPresentationMode;
+
 function getScopedTrips(trips) {
     const list = Array.isArray(trips) ? trips : (allCurrentTrips || []);
     if (typeof window !== 'undefined' && window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function') {
@@ -1802,7 +1812,18 @@ function getRoleDisplayName(role) {
 
 function getRoleAvatarUrl(role, name) {
     const r = (role || currentUserRole || '').toLowerCase();
-    if (isKawanLamaUser(r)) {
+    const isKawanLama = isKawanLamaUser(r);
+    if (typeof document !== 'undefined') {
+        if (document.body && document.body.classList) {
+            document.body.classList.toggle('kawan-lama-light-sidebar', isKawanLama);
+        }
+        const sidebarEl = document.getElementById('sidebar');
+        if (sidebarEl && sidebarEl.classList) {
+            sidebarEl.classList.toggle('sidebar-kawan-lama-light', isKawanLama);
+        }
+    }
+
+    if (isKawanLama) {
         return '/assets/avatars/admin_branch.svg';
     }
     if (r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' || r.includes('dm2') || r.includes('traffic')) {
@@ -1822,7 +1843,18 @@ function isTabAllowedForRole(role, viewId) {
     if (!role) return false;
     const r = String(role).toLowerCase();
 
-    if (isKawanLamaUser(r)) {
+    const isKawanLama = isKawanLamaUser(r);
+    if (typeof document !== 'undefined') {
+        if (document.body && document.body.classList) {
+            document.body.classList.toggle('kawan-lama-light-sidebar', isKawanLama);
+        }
+        const sidebarEl = document.getElementById('sidebar');
+        if (sidebarEl && sidebarEl.classList) {
+            sidebarEl.classList.toggle('sidebar-kawan-lama-light', isKawanLama);
+        }
+    }
+
+    if (isKawanLama) {
         return viewId === 'dashboard';
     }
 
@@ -1974,7 +2006,18 @@ function applyRoleAccessControl() {
     if (recentSelectAllTh) recentSelectAllTh.style.display = '';
     if (priorityAlertsClearBtn) priorityAlertsClearBtn.style.display = '';
 
-    if (isKawanLamaUser(r)) {
+    const isKawanLama = isKawanLamaUser(r);
+    if (typeof document !== 'undefined') {
+        if (document.body && document.body.classList) {
+            document.body.classList.toggle('kawan-lama-light-sidebar', isKawanLama);
+        }
+        const sidebarEl = document.getElementById('sidebar');
+        if (sidebarEl && sidebarEl.classList) {
+            sidebarEl.classList.toggle('sidebar-kawan-lama-light', isKawanLama);
+        }
+    }
+
+    if (isKawanLama) {
         document.querySelectorAll('.sidebar-accordion-group').forEach(el => {
             el.style.display = 'none';
         });
@@ -7234,20 +7277,75 @@ function applyCachedAdminProfile(cached) {
     return true;
 }
 
+function enterKawanLamaPresentationMode() {
+    window.isKawanLamaPresentation = true;
+    currentUserRole = 'kawan_lama';
+    window.currentUserRole = 'kawan_lama';
+    currentUserBranchId = 'pusat';
+
+    const loginScreen = document.getElementById('login-screen');
+    const mainWrapper = document.getElementById('main-wrapper');
+    if (loginScreen) loginScreen.style.setProperty('display', 'none', 'important');
+    if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
+
+    const profileName = document.getElementById('profile-name');
+    const profileRole = document.getElementById('profile-role');
+    const profileAvatar = document.getElementById('profile-avatar');
+    if (profileName) profileName.innerText = 'Kawan Lama Group';
+    if (profileRole) {
+        profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>Presentation Mode</span>`;
+    }
+    if (profileAvatar) {
+        profileAvatar.onerror = null;
+        profileAvatar.src = getRoleAvatarUrl('kawan_lama');
+    }
+
+    const branchWrapper = document.getElementById('branch-selector-wrapper');
+    if (branchWrapper) {
+        branchWrapper.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building-check me-1"></i> Kawan Lama Group</span>`;
+    }
+
+    applyRoleAccessControl();
+    if (typeof switchTab === 'function') switchTab('dashboard');
+    if (typeof initDefaultDateFilters === 'function') initDefaultDateFilters();
+    window.AdminRuntime?.schedule('trips');
+    if (typeof updateGlobalStats === 'function') updateGlobalStats();
+    if (typeof renderRecentShipments === 'function') renderRecentShipments();
+
+    setTimeout(() => {
+        if (typeof initMaps === 'function') initMaps();
+        if (typeof refreshMapSizes === 'function') refreshMapSizes();
+    }, 300);
+}
+window.enterKawanLamaPresentationMode = enterKawanLamaPresentationMode;
+
 function initAuthListener() {
     if (adminAuthUnsubscribe) return;
-    try {
-        const rawCachedProfile = localStorage.getItem('wtrack_cached_user_profile');
-        if (rawCachedProfile) {
-            applyCachedAdminProfile(JSON.parse(rawCachedProfile));
-        }
-    } catch (e) {}
+    if (isKawanLamaPresentationMode()) {
+        enterKawanLamaPresentationMode();
+    } else {
+        try {
+            const rawCachedProfile = localStorage.getItem('wtrack_cached_user_profile');
+            if (rawCachedProfile) {
+                applyCachedAdminProfile(JSON.parse(rawCachedProfile));
+            }
+        } catch (e) {}
+    }
     ensureFirebaseApp();
     const firebaseAuth = getAuth();
     if (firebaseAuth) {
         adminAuthUnsubscribe = firebaseAuth.onAuthStateChanged(user => {
             adminAuthUid = user?.uid || null;
             if (window.isDemoMode) return;
+            if (isKawanLamaPresentationMode()) {
+                if (user && !user.isAnonymous) {
+                    initRtdbListener(user.uid);
+                } else {
+                    detachRtdbListener();
+                    currentOnlineCouriers = {};
+                }
+                return;
+            }
             const loginScreen = document.getElementById('login-screen');
             const mainWrapper = document.getElementById('main-wrapper');
 
@@ -7386,6 +7484,10 @@ function initAuthListener() {
 initAuthListener();
 
 function handleLogout() {
+    if (isKawanLamaPresentationMode()) {
+        window.location.href = '/';
+        return;
+    }
     if (confirm("Sign out dari dashboard?")) {
         window.isDemoMode = false;
         try { localStorage.removeItem('wtrack_cached_user_profile'); } catch(e) {}

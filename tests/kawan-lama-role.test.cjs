@@ -183,3 +183,25 @@ test('erp_sidebar.js hides accordion groups and blocks placeholder navigation fo
     assert.equal(toasts.length, 1);
     assert.match(toasts[0], /Akses dibatasi/);
 });
+
+test('isKawanLamaPresentationUrl recognizes presentation routes and ignores standard routes', () => {
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/kawan-lama', search: '' }), true);
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/kawan-lama/', search: '' }), true);
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/', search: '?presentation=kawan_lama' }), true);
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/dashboard', search: '?mode=klg' }), true);
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/', search: '?view=kawanlama' }), true);
+
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/', search: '' }), false);
+    assert.equal(KawanLamaScope.isKawanLamaPresentationUrl({ pathname: '/dashboard', search: '?presentation=admin' }), false);
+});
+
+test('css/style.css defines scoped white sidebar theme and app.js toggles sidebar-kawan-lama-light', () => {
+    const css = fs.readFileSync('css/style.css', 'utf8');
+    assert.match(css, /\.sidebar\.sidebar-kawan-lama-light\s*\{[^}]*background:\s*#FFFFFF/i);
+    assert.match(css, /\.sidebar\.sidebar-kawan-lama-light\s+\.klg-sidebar-brand\s*\{/);
+    assert.match(css, /\.sidebar\.sidebar-kawan-lama-light\s+\.klg-sidebar-scope-card\s*\{/);
+
+    const appCode = fs.readFileSync('js/app.js', 'utf8');
+    assert.match(appCode, /sidebarEl\.classList\.toggle\('sidebar-kawan-lama-light',\s*isKawanLama\)/);
+    assert.match(appCode, /function enterKawanLamaPresentationMode\(\)/);
+});

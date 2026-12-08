@@ -12,6 +12,10 @@
     {
       "source": "/dashboard",
       "destination": "/index.html"
+    },
+    {
+      "source": "/kawan-lama",
+      "destination": "/index.html"
     }
   ],
   "headers": [
