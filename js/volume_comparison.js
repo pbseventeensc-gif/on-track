@@ -168,9 +168,12 @@
     function collectTripData() {
         // The trips snapshot is authoritative. Pool and browser caches are not assignments.
         const rawTrips = Array.isArray(root.allCurrentTrips) ? root.allCurrentTrips : [];
-        const trips = (root.KawanLamaScope && typeof root.KawanLamaScope.filterTripsForRole === 'function')
+        const klgTrips = (root.KawanLamaScope && typeof root.KawanLamaScope.filterTripsForRole === 'function')
             ? root.KawanLamaScope.filterTripsForRole(rawTrips, root.currentUserRole)
             : rawTrips;
+        const trips = (typeof root.isTripInActiveBranch === 'function')
+            ? klgTrips.filter(t => root.isTripInActiveBranch(t))
+            : klgTrips;
         const clients = root.getCustomerMasterRows?.() || [];
         const byAddress = new Map();
         clients.forEach(client => {
@@ -270,11 +273,13 @@
         });
         if (Array.isArray(root.MASTER_COURIERS)) {
             root.MASTER_COURIERS.forEach(c => {
+                if (typeof root.isCourierInActiveBranch === 'function' && !root.isCourierInActiveBranch(c.defaultUid)) return;
                 if (c.displayName) couriersSet.add(c.displayName.trim());
             });
         }
         if (root.registeredUsers) {
-            Object.values(root.registeredUsers).forEach(u => {
+            Object.entries(root.registeredUsers).forEach(([uid, u]) => {
+                if (typeof root.isCourierInActiveBranch === 'function' && !root.isCourierInActiveBranch(uid)) return;
                 if (typeof u === 'string' && u.trim()) couriersSet.add(u.trim());
             });
         }

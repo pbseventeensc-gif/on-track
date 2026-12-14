@@ -1170,6 +1170,9 @@
             <div class="form-floating-custom">
                 <i class="bi bi-lock"></i>
                 <input type="password" id="login-input-pass" placeholder="Password" autocomplete="current-password">
+                <button type="button" id="toggle-kurir-password" aria-label="Tampilkan password" style="background:transparent; border:none; padding:0 2px; color:#8E8E93; cursor:pointer; display:inline-flex; align-items:center; flex-shrink:0;" onclick="const p=document.getElementById('login-input-pass'); const i=this.querySelector('i'); const show=p.type==='password'; p.type=show?'text':'password'; i.className=show?'bi bi-eye-slash':'bi bi-eye'; this.setAttribute('aria-label', show?'Sembunyikan password':'Tampilkan password');">
+                    <i class="bi bi-eye"></i>
+                </button>
             </div>
 
             <!-- Keep me signed in & Forgot Password -->
@@ -1436,7 +1439,7 @@
 
                     <div class="p-3 bg-light rounded-3 border mb-3">
                         <div class="d-flex align-items-center justify-content-between">
-                            <span class="extra-small fw-bold text-muted text-uppercase">No Surat Jalan:</span>
+                            <span id="upload-modal-doc-label" class="extra-small fw-bold text-muted text-uppercase">No Surat Jalan:</span>
                             <input type="text" class="form-control form-control-sm fw-bold text-dark" id="upload-modal-sj-badge" placeholder="Nomor SJ untuk pengiriman ini (jika ada)" maxlength="80" aria-label="Nomor surat jalan pengiriman ini">
                         </div>
                         <div class="fw-bold text-dark mt-1" id="upload-modal-store-name">PT TOYS GAMES INDONESIA</div>
@@ -1444,7 +1447,7 @@
 
                     <!-- 1. Foto Surat Jalan: Kamera + Galeri -->
                     <div class="upload-picker-box" id="box-upload-sj">
-                        <label class="extra-small fw-extrabold text-dark text-uppercase d-block mb-2">
+                        <label id="upload-modal-sj-photo-label" class="extra-small fw-extrabold text-dark text-uppercase d-block mb-2">
                             <i class="bi bi-file-earmark-text text-primary me-1"></i> 1. Foto Surat Jalan (Bertanda Tangan)
                         </label>
                         <img id="preview-img-sj" class="upload-preview-thumb" alt="Preview SJ">
@@ -2027,7 +2030,8 @@
         if (courierObj.avatar && !courierObj.avatar.includes('ui-avatars.com')) {
             return courierObj.avatar;
         }
-        return (norm && norm.avatar) || courierObj.avatar || '';
+        const fallbackName = courierObj.name || (norm && norm.name) || 'Kurir';
+        return `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=FF471D&color=fff`;
     }
 
     function findLoginCourierMatch(value) {
@@ -2722,7 +2726,10 @@
                             sjDisplay: typeof SJLinks !== 'undefined' ? SJLinks.label(dest, t) || formattedSJ : formattedSJ,
                             sjLinks: dest.sjLinks || [],
                             vehicleIcon: isKurirMotor ? '🛵' : '🚚',
-                            origin: t.originBranch === 'cikokol' ? 'Wellen Cikokol' : 'Wellen Pusat',
+                            origin: t.originBranch === 'cikokol' ? 'Wellen Cikokol' : (t.branchId === 'pasar_minggu' ? 'Wellen Pasar Minggu' : 'Wellen Pusat'),
+                            branchId: t.branchId || 'pusat',
+                            taskType: (dest.taskType || t.taskType || 'barang').toLowerCase().includes('faktur') ? 'tukar_faktur' : 'barang',
+                            fakturNote: dest.fakturNote || t.fakturNote || '',
                             destination: dest.locationName || t.clientName || t.customer || 'Tujuan Pengantaran',
                             status: isDone ? 'delivered' : (isPendingReported ? 'pending' : (t.status === 'in_progress' || dest.status === 'in_progress' || dest.status === 'arrived' ? 'in-transit' : 'pending')),
                             isPendingReported: isPendingReported,
@@ -2850,7 +2857,10 @@
                             sjDisplay: typeof SJLinks !== 'undefined' ? SJLinks.label(dest, t) || formattedSJ : formattedSJ,
                             sjLinks: dest.sjLinks || [],
                             vehicleIcon: isKurirMotor ? '🛵' : '🚚',
-                            origin: t.originBranch === 'cikokol' ? 'Wellen Cikokol' : 'Wellen Pusat',
+                            origin: t.originBranch === 'cikokol' ? 'Wellen Cikokol' : (t.branchId === 'pasar_minggu' ? 'Wellen Pasar Minggu' : 'Wellen Pusat'),
+                            branchId: t.branchId || 'pusat',
+                            taskType: (dest.taskType || t.taskType || 'barang').toLowerCase().includes('faktur') ? 'tukar_faktur' : 'barang',
+                            fakturNote: dest.fakturNote || t.fakturNote || '',
                             destination: dest.locationName || t.clientName || t.customer || 'Tujuan',
                             status: isDone ? 'delivered' : (isPendingReported ? 'pending' : (t.status === 'in_progress' || dest.status === 'in_progress' ? 'in-transit' : 'pending')),
                             isPendingReported: isPendingReported,
@@ -3142,6 +3152,40 @@
         return false;
     }
 
+    function syncCourierProfileFromFirestore(profile) {
+        const uid = profile?.authUid || profile?.uid || profile?.id;
+        if (!firestoreDb || !uid) return;
+        firestoreDb.collection('users').doc(uid).get().then(doc => {
+            if (!doc.exists) return;
+            if (!currentCourier || (currentCourier.authUid !== uid && currentCourier.uid !== uid && currentCourier.id !== uid)) return;
+            const uData = doc.data() || {};
+            const fsName = String(uData.name || uData.displayName || '').trim();
+            if (fsName) {
+                currentCourier.name = fsName;
+                if (!currentCourier.avatar || currentCourier.avatar.includes('ui-avatars.com')) {
+                    currentCourier.avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(fsName)}&background=FF471D&color=fff`;
+                }
+            }
+            if (uData.branchId) {
+                currentCourier.branchId = uData.branchId;
+            }
+            const rawCourierType = uData.courierType || uData['courier Type'] || uData.courier_type;
+            if (rawCourierType) {
+                currentCourier.courierType = rawCourierType;
+            }
+            const rawVehicle = uData.vehicleType || uData.vehicle;
+            if (rawVehicle) {
+                currentCourier.vehicleType = rawVehicle;
+            }
+            applyCourierProfile();
+            try {
+                if (localStorage.getItem('wtrack_keep_signed_in') !== 'false') {
+                    localStorage.setItem('wtrack_saved_courier', JSON.stringify(currentCourier));
+                }
+            } catch (_) {}
+        }).catch(() => {});
+    }
+
     function completeCourierLogin(profile, keepSignedIn, options = {}) {
         if ((typeof window !== 'undefined' && window.CourierWeb?.scoped) && !window.CourierWeb.allows(profile)) { showToast(`Tautan ini khusus akun ${window.CourierWeb.account?.name || 'Eri'}.`); return; }
         const officialAvatar = resolveOfficialAvatar(profile);
@@ -3166,6 +3210,7 @@
         }
         window.CourierWeb?.connect(profile, firebase.auth(typeof firebase.app === 'function' ? firebase.app('wtrack-courier') : undefined));
         applyCourierProfile();
+        syncCourierProfileFromFirestore(currentCourier);
         syncFirestoreTrips();
         syncLocalImportedTrips();
         if (!options.keepScreen) navigateToScreen('home');
@@ -3690,6 +3735,13 @@
         const cardDestination = compact ? escapeCardText(getCompactCourierLabel(s)) : s.destination;
         const adminName = s.adminSJ || window.CourierAdminSJ?.resolve(s) || '';
         const adminSJHtml = `<div class="shipment-admin-sj"><i class="bi bi-person-vcard me-1"></i>Admin SJ: <strong>${escapeCardText(adminName || 'Belum diatur')}</strong></div>`;
+        const isTukarFaktur = s.taskType === 'tukar_faktur';
+        const taskTypePillHtml = isTukarFaktur
+            ? `<span class="badge me-1" style="background:#F3E8FF;color:#6B21A8;border:1px solid #D8B4FE;font-size:0.68rem;font-weight:700;"><i class="bi bi-receipt-cutoff me-1"></i>Tukar Faktur</span>`
+            : '';
+        const fakturNoteHtml = (isTukarFaktur && s.fakturNote)
+            ? `<div class="extra-small mt-1 px-2 py-1 rounded-2" style="background:#FAF5FF;color:#6B21A8;border:1px dashed #D8B4FE;"><i class="bi bi-file-text me-1"></i>${escapeCardText(s.fakturNote)}</div>`
+            : '';
 
         // Req 4: Hapus icon delete di kurir (baik di titik pengantaran aktif maupun riwayat)
         const isCardExpanded = expandedShipmentCardId && String(expandedShipmentCardId) === String(s.id);
@@ -3701,9 +3753,10 @@
                         ${typeof window !== 'undefined' && window.CourierRoute ? CourierRoute.checkbox(s) : ''}
                         <div class="shipment-vehicle-badge">${displayVehicleIcon}</div>
                         <div>
-                            <h6 class="shipment-no-title">${s.noSJ && s.noSJ !== '-' ? (s.sjDisplay || s.noSJ) : `Titik ${s.stopIndex || 1} • Manual Dispatch`}</h6>
+                            <h6 class="shipment-no-title">${taskTypePillHtml}${s.noSJ && s.noSJ !== '-' ? (s.sjDisplay || s.noSJ) : `Titik ${s.stopIndex || 1} • Manual Dispatch`}</h6>
                             <div class="shipment-route-text">${cardDestination}</div>
                             ${adminSJHtml}
+                            ${fakturNoteHtml}
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-1.5">
@@ -4937,6 +4990,17 @@
         document.getElementById('upload-modal-store-name').innerText = storeName;
         const uploadTarget = masterShipments.find(row => row.id === id);
         document.getElementById('upload-modal-sj-badge').readOnly = (uploadTarget?.sjLinks?.length || 0) > 1;
+        const isFakturTask = uploadTarget?.taskType === 'tukar_faktur';
+        const docLabelEl = document.getElementById('upload-modal-doc-label');
+        const sjPhotoLabelEl = document.getElementById('upload-modal-sj-photo-label');
+        const modalTitleEl = document.getElementById('upload-modal-title');
+        if (docLabelEl) docLabelEl.innerText = isFakturTask ? 'No. Faktur / SJ:' : 'No Surat Jalan:';
+        if (sjPhotoLabelEl) {
+            sjPhotoLabelEl.innerHTML = isFakturTask
+                ? '<i class="bi bi-receipt-cutoff text-primary me-1"></i> 1. Foto Tanda Terima Tukar Faktur'
+                : '<i class="bi bi-file-earmark-text text-primary me-1"></i> 1. Foto Surat Jalan (Bertanda Tangan)';
+        }
+        if (modalTitleEl) modalTitleEl.innerText = isFakturTask ? 'Selesaikan Tukar Faktur' : 'Selesaikan Pengantaran';
 
         resetUploadBox('preview-img-sj', 'box-upload-sj');
         resetUploadBox('preview-img-barang', 'box-upload-barang');

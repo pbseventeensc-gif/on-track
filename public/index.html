@@ -1075,7 +1075,12 @@
 
             <div class="text-start mb-4">
                 <label class="extra-small fw-bold text-muted text-uppercase mb-2 d-block">Password</label>
-                <input type="password" id="login-password" class="form-control" style="background:#fff !important; color:#000 !important; border:1px solid #d1d5db; padding:10px 14px; border-radius:10px;" placeholder="••••••••" required>
+                <div class="position-relative">
+                    <input type="password" id="login-password" class="form-control" style="background:#fff !important; color:#000 !important; border:1px solid #d1d5db; padding:10px 42px 10px 14px; border-radius:10px;" placeholder="••••••••" required>
+                    <button type="button" id="toggle-login-password" aria-label="Tampilkan password" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:#6b7280; padding:4px 6px; cursor:pointer; display:inline-flex; align-items:center;" onclick="const p=document.getElementById('login-password'); const i=this.querySelector('i'); const show=p.type==='password'; p.type=show?'text':'password'; i.className=show?'bi bi-eye-slash':'bi bi-eye'; this.setAttribute('aria-label', show?'Sembunyikan password':'Tampilkan password');">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
             </div>
 
             <button type="submit" id="btn-login-submit" class="btn btn-dark w-100 py-3 fw-bold mb-3" style="border-radius: 12px; background:#111827 !important; border:none;">
@@ -1355,6 +1360,7 @@
                         <option value="all" selected>Branch</option>
                         <option value="pusat">Pusat</option>
                         <option value="cikokol">Cikokol</option>
+                        <option value="pasar_minggu">Pasar Minggu</option>
                     </select>
                 </div>
                 <div id="lang-switcher" class="lang-switcher" role="group" aria-label="Language switcher">
@@ -1489,7 +1495,7 @@
                                                     <option value="all">Semua Kurir</option>
                                                 </select>
                                             </div>
-                                            <div class="mb-3">
+                                            <div class="mb-2">
                                                 <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #667085; text-transform: uppercase;">Status</label>
                                                 <select id="recent-status-filter" class="form-select form-select-sm" onchange="renderRecentShipments()">
                                                     <option value="all">Status</option>
@@ -1497,6 +1503,14 @@
                                                     <option value="in_progress">On Delivery</option>
                                                     <option value="returned">Returned / Pending</option>
                                                     <option value="completed">Completed</option>
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label mb-1" style="font-size: 11px; font-weight: 600; color: #667085; text-transform: uppercase;">Jenis Tugas</label>
+                                                <select id="recent-task-type-filter" class="form-select form-select-sm" onchange="renderRecentShipments(); updateGlobalStats();">
+                                                    <option value="all">Semua Jenis Tugas</option>
+                                                    <option value="barang">Kurir Barang</option>
+                                                    <option value="tukar_faktur">Tukar Faktur</option>
                                                 </select>
                                             </div>
                                             <label class="d-flex align-items-center gap-2 mb-3" style="font-size: 12.5px; color: #344054; cursor: pointer;">
@@ -1551,10 +1565,30 @@
                             </div>
 
                             <div class="mb-3" style="max-width: 440px;">
+                                <label class="mb-1.5 d-block" style="font-size: 11px; font-weight: 500; color: #667085; text-transform: uppercase; letter-spacing: 0.03em;">Jenis Tugas</label>
+                                <div id="dispatch-task-type-group" class="btn-group w-100" role="group" aria-label="Pilih Jenis Tugas">
+                                    <input type="radio" class="btn-check" name="dispatch-task-type" id="task-type-barang" value="barang" checked onchange="onDispatchTaskTypeChange()">
+                                    <label class="btn btn-outline-primary btn-sm fw-medium" for="task-type-barang" style="font-size: 12px; border-radius: 8px 0 0 8px;">
+                                        <i class="bi bi-box-seam me-1"></i> Antar Barang
+                                    </label>
+                                    <input type="radio" class="btn-check" name="dispatch-task-type" id="task-type-faktur" value="tukar_faktur" onchange="onDispatchTaskTypeChange()">
+                                    <label class="btn btn-outline-primary btn-sm fw-medium" for="task-type-faktur" style="font-size: 12px; border-radius: 0 8px 8px 0;">
+                                        <i class="bi bi-receipt-cutoff me-1"></i> Tukar Faktur
+                                    </label>
+                                </div>
+                                <div id="dispatch-faktur-note-container" class="mt-2" style="display: none;">
+                                    <input type="text" id="dispatch-faktur-note" class="form-control form-control-sm" style="height: 34px; font-size: 12px; border-radius: 8px;" placeholder="Catatan berkas (mis. Faktur Pajak, Kwitansi, PO, SJ Balik)...">
+                                </div>
+                            </div>
+
+                            <div class="mb-3" style="max-width: 440px;">
                                 <label class="mb-1.5" style="font-size: 11px; font-weight: 500; color: #667085; text-transform: uppercase; letter-spacing: 0.03em;">1. Select Courier</label>
                                 <select id="sel-courier" class="form-select" style="height: 36px; font-size: 12.5px; border-radius: 8px;" onchange="onDispatchCourierChange()"></select>
-                                <div id="dispatch-courier-auto-info" class="mt-2" style="display: none;">
+                                <div id="dispatch-courier-auto-info" class="mt-2 d-flex flex-wrap align-items-center gap-1.5" style="display: none;">
                                     <span class="badge" id="dispatch-courier-vehicle-badge" style="font-size: 0.78rem;"></span>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" id="dispatch-cross-assignment-badge" style="font-size: 0.75rem; display: none;">
+                                        <i class="bi bi-exclamation-triangle me-1"></i>Mode Bantuan Darurat — lintas tipe kurir diperbolehkan
+                                    </span>
                                 </div>
                             </div>
 
@@ -2002,6 +2036,14 @@
                                         <option value="all" selected>Semua Armada</option>
                                         <option value="motor">Motor</option>
                                         <option value="mobil">Mobil</option>
+                                    </select>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="text-muted" style="font-size: 11.5px;">Tugas:</span>
+                                    <select id="audit-task-type-filter" class="form-select form-select-sm border text-dark" style="border-radius: 8px; min-width: 140px; font-size: 12px;" onchange="renderCourierAuditView()">
+                                        <option value="all" selected>Semua Tugas</option>
+                                        <option value="barang">Kurir Barang</option>
+                                        <option value="tukar_faktur">Tukar Faktur</option>
                                     </select>
                                 </div>
                                 <div class="d-flex align-items-center gap-1">
@@ -3894,12 +3936,13 @@
 <script src="js/maps_destination.js?v=20261114.1"></script>
 <script src="js/destination_search.js?v=20261114.1"></script>
 <script src="/js/kawan_lama_scope.js?v=20261208.2"></script>
+<script src="/js/pasar_minggu_scope.js?v=20261214.2"></script>
 <script src="/js/maps.js?v=20261115.7"></script>
 <script src="js/fleet_service.js?v=20261117.1"></script>
 <script src="/js/fleet_vehicles.js?v=20261204.1"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261208.2"></script>
+<script src="/js/app.js?v=20261214.3"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>
@@ -3930,6 +3973,6 @@
 <script src="/js/vendor/lottie.min.js?v=20261115.1"></script>
 <script src="/js/useanimations_icons.js?v=20261115.1"></script>
 <script src="/js/useanimations_adapter.js?v=20261122.1"></script>
-<script src="/js/volume_comparison.js?v=20261115.7"></script>
+<script src="/js/volume_comparison.js?v=20261214.2"></script>
 </body>
 </html>

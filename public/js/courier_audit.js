@@ -71,11 +71,15 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
     isCurrentAuditSingleDay = isSingleDay;
 
     const vehicleFilter = document.getElementById('audit-vehicle-filter')?.value || 'all';
+    const taskTypeFilter = document.getElementById('audit-task-type-filter')?.value || 'all';
 
     let trips = (typeof allCurrentTrips !== 'undefined' && allCurrentTrips) ? allCurrentTrips : (window.allCurrentTrips || []);
 
     if (typeof isTripInActiveBranch === 'function') {
         trips = trips.filter(t => isTripInActiveBranch(t));
+    }
+    if (taskTypeFilter !== 'all' && window.PasarMingguScope && typeof window.PasarMingguScope.matchesTaskTypeFilter === 'function') {
+        trips = trips.filter(t => window.PasarMingguScope.matchesTaskTypeFilter(t, taskTypeFilter));
     }
 
     const startOfDayMs = new Date(startDateVal + "T00:00:00").getTime();
@@ -115,14 +119,17 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
         const cCanonicalId = courierInfo.canonicalId;
         const cDisplayName = courierInfo.displayName;
         const vType = courierInfo.vehicleType || t.vehicleType || 'motor';
+        const cRole = courierInfo.role || (vType === 'mobil' ? 'driver' : 'kurir');
+        const resolvedVehicleType = (vType === 'mobil' || cRole === 'driver') ? 'mobil' : 'motor';
 
-        if (vehicleFilter !== 'all' && vType !== vehicleFilter) return;
+        if (vehicleFilter !== 'all' && resolvedVehicleType !== vehicleFilter) return;
 
         if (!courierMap[cCanonicalId]) {
             courierMap[cCanonicalId] = {
                 courierId: cCanonicalId,
                 name: cDisplayName,
-                vehicleType: vType,
+                role: cRole,
+                vehicleType: resolvedVehicleType,
                 branch: (typeof activeBranch !== 'undefined' && activeBranch) ? activeBranch : 'Pusat',
                 earliestAssignMs: Infinity,
                 latestFinishMs: 0,
@@ -136,6 +143,9 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
                 pendingItems: [],
                 failedItems: []
             };
+        } else if (resolvedVehicleType === 'mobil' && courierMap[cCanonicalId].vehicleType !== 'mobil') {
+            courierMap[cCanonicalId].vehicleType = 'mobil';
+            courierMap[cCanonicalId].role = 'driver';
         }
 
         const stats = courierMap[cCanonicalId];
@@ -767,8 +777,8 @@ async function exportCourierAuditToExcel() {
     }
 
     // Split into Mobil & Motor
-    const mobilCouriers = couriers.filter(c => c.vehicleType === 'mobil');
-    const motorCouriers = couriers.filter(c => c.vehicleType !== 'mobil');
+    const mobilCouriers = couriers.filter(c => c.vehicleType === 'mobil' || c.role === 'driver');
+    const motorCouriers = couriers.filter(c => !(c.vehicleType === 'mobil' || c.role === 'driver'));
 
     // Totals calculation
     const totMobilStops = mobilCouriers.reduce((s, c) => s + c.totalStops, 0);
