@@ -1712,12 +1712,16 @@ function updateNotificationBell() {
     // 1. Peringatan Lapor Klien Tutup / Pending Approval HANYA UNTUK HARI INI
     const scopedTrips = getScopedTrips(allCurrentTrips);
     scopedTrips.forEach(t => {
+        if (!t || t.status === 'pool') return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
         if (t.destinations) {
-            t.destinations.forEach(d => {
+            t.destinations.forEach((d, idx) => {
                 if (d.status === 'pending_approval' && isDestinationPendingToday(d, t)) {
-                    const alertId = `pending_app_${t.id}_${d.stopIndex}`;
+                    const stopIdx = d.stopIndex ?? (idx + 1);
+                    const alertId = `pending_app_${t.id}_${stopIdx}`;
                     if (!dismissedAlertIds.has(alertId)) {
-                        const cName = registeredUsers[t.courierId] || (t.courierId ? t.courierId.substring(0,8) : 'Kurir');
+                        const effCid = t.courierId || t.previousCourierId || '';
+                        const cName = (typeof getCourierDisplayName === 'function' && effCid ? getCourierDisplayName(effCid) : '') || registeredUsers[effCid] || t.courierName || t.previousCourierName || (effCid ? effCid.substring(0,8) : 'Kurir');
                         notificationItems.push({
                             id: alertId,
                             type: 'warning',
@@ -1726,7 +1730,7 @@ function updateNotificationBell() {
                             desc: `Kurir ${cName} mengajukan pending (${d.pendingReason || 'Klien Tutup'})`,
                             tab: 'dashboard',
                             tripId: t.id,
-                            courierId: t.courierId
+                            courierId: effCid
                         });
                     }
                 }
@@ -1735,7 +1739,7 @@ function updateNotificationBell() {
     });
 
     // 2. Info Pengiriman Aktif HARI INI SAJA (bukan akumulasi trip lama)
-    const activeTodayCount = scopedTrips.filter(t => (t.status === 'in_progress' || t.status === 'assigned') && isTripToday(t)).length;
+    const activeTodayCount = scopedTrips.filter(t => t && t.status !== 'pool' && (typeof isTripInActiveBranch !== 'function' || isTripInActiveBranch(t)) && (t.status === 'in_progress' || t.status === 'assigned') && isTripToday(t)).length;
     if (activeTodayCount > 0) {
         notificationItems.push({
             type: 'info',
@@ -1827,7 +1831,11 @@ function updateDynamicAlerts() {
     const canManage = canManageShipments(currentUserRole);
     const scopedTripsForTable = typeof getScopedTrips === 'function' ? getScopedTrips(allCurrentTrips) : (allCurrentTrips || []);
     scopedTripsForTable.forEach(t => {
-        const cName = registeredUsers[t.courierId] || (t.courierId ? t.courierId.substring(0,8) : 'Kurir');
+        if (!t || t.status === 'pool') return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
+
+        const effCid = t.courierId || t.previousCourierId || '';
+        const cName = (typeof getCourierDisplayName === 'function' && effCid ? getCourierDisplayName(effCid) : '') || registeredUsers[effCid] || t.courierName || t.previousCourierName || (effCid ? effCid.substring(0,8) : 'Kurir');
 
         // Auto-expire alerts on H+1: HANYA generate Priority Alerts untuk pengantaran HARI INI (by today)
         // Jika ganti hari, alert otomatis bersih / reset
@@ -1837,15 +1845,16 @@ function updateDynamicAlerts() {
 
         // Pending Approval Alerts (Klien Tutup)
         if (t.destinations) {
-            t.destinations.forEach((d) => {
+            t.destinations.forEach((d, idx) => {
                 if (d.status === 'pending_approval' && isDestinationPendingToday(d, t)) {
-                    const alertId = `pending_app_${t.id}_${d.stopIndex}`;
+                    const stopIdx = d.stopIndex ?? (idx + 1);
+                    const alertId = `pending_app_${t.id}_${stopIdx}`;
                     if (!dismissedAlertIds.has(alertId)) {
                         const podBtn = d.pendingProofPhotoUrl ? `<button class="btn btn-xs btn-light border py-0.5 px-2 ms-1 extra-small rounded-pill text-danger fw-bold" onclick="openPoDModal('${d.pendingProofPhotoUrl}')"><i class="bi bi-camera me-1"></i>Foto Lokasi Tutup</button>` : '';
                         const actionButtons = canManage ? `
                                         <div class="d-flex gap-1 mt-1.5">
-                                            <button class="btn btn-xs btn-success py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="approveDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-check-circle me-1"></i>Setujui Pending</button>
-                                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="rejectDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-x-circle me-1"></i>Tolak</button>
+                                            <button class="btn btn-xs btn-success py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="approveDestinationPending('${t.id}', ${stopIdx})"><i class="bi bi-check-circle me-1"></i>Setujui Pending</button>
+                                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="rejectDestinationPending('${t.id}', ${stopIdx})"><i class="bi bi-x-circle me-1"></i>Tolak</button>
                                         </div>` : '';
                         const dismissButton = canManage ? `<button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${alertId}', event)" title="Hapus Peringatan Ini"></button>` : '';
                         container.innerHTML += `
@@ -1879,13 +1888,19 @@ async function approveDestinationPending(tripId, stopIndex) {
         const doc = await tripRef.get();
         if (doc.exists) {
             const trip = doc.data();
-            const updatedDests = (trip.destinations || []).map(d => {
-                if (d.stopIndex === stopIndex || (d.stopIndex === undefined && d.locationName)) {
+            const updatedDests = (trip.destinations || []).map((d, idx) => {
+                if (Number(d.stopIndex ?? (idx + 1)) === Number(stopIndex)) {
                     return { ...d, status: 'pending' };
                 }
                 return d;
             });
-            await tripRef.update({ destinations: updatedDests });
+            const payload = { destinations: updatedDests };
+            if (trip.status === 'pending_approval') payload.status = 'in_progress';
+            if (!trip.courierId && trip.previousCourierId) {
+                payload.courierId = trip.previousCourierId;
+                payload.courierName = trip.courierName || trip.previousCourierName || '';
+            }
+            await tripRef.update(payload);
             showToast("✅ Permohonan Pending (Klien Tutup) Disetujui!");
             if (typeof updateDynamicAlerts === 'function') updateDynamicAlerts();
             if (typeof renderRecentShipments === 'function') renderRecentShipments();
@@ -1904,13 +1919,35 @@ async function rejectDestinationPending(tripId, stopIndex) {
         const doc = await tripRef.get();
         if (doc.exists) {
             const trip = doc.data();
-            const updatedDests = (trip.destinations || []).map(d => {
-                if (d.stopIndex === stopIndex || (d.stopIndex === undefined && d.locationName)) {
-                    return { ...d, status: 'arrived' };
+            const updatedDests = (trip.destinations || []).map((d, idx) => {
+                if (Number(d.stopIndex ?? (idx + 1)) === Number(stopIndex)) {
+                    return {
+                        ...d,
+                        status: 'arrived',
+                        pendingReason: '',
+                        pendingNote: '',
+                        pendingProofPhotoUrl: '',
+                        pendingAt: null
+                    };
                 }
                 return d;
             });
-            await tripRef.update({ destinations: updatedDests });
+            const payload = { destinations: updatedDests };
+            const hasRemainingPending = updatedDests.some(d => d && (d.status === 'pending_approval' || !!d.pendingReason));
+            if (!hasRemainingPending) {
+                payload.pendingReason = '';
+                payload.pendingNote = '';
+                payload.pendingProofPhotoUrl = '';
+                payload.pendingAt = null;
+                payload.isFailed = false;
+                payload.isPendingRollover = false;
+            }
+            if (trip.status === 'pending_approval') payload.status = 'in_progress';
+            if (!trip.courierId && trip.previousCourierId) {
+                payload.courierId = trip.previousCourierId;
+                payload.courierName = trip.courierName || trip.previousCourierName || '';
+            }
+            await tripRef.update(payload);
             showToast("❌ Permohonan Pending Ditolak. Status dikembalikan ke Arrived.");
             if (typeof updateDynamicAlerts === 'function') updateDynamicAlerts();
             if (typeof renderRecentShipments === 'function') renderRecentShipments();
@@ -3512,6 +3549,16 @@ function initTripsSnapshot() {
         const trips = [];
         const pool = [];
         tripsDocCache.forEach(t => {
+            if (
+                normalizeAppBranchId(t.branchId, '') === 'pasar_minggu' &&
+                !t.courierId &&
+                t.previousCourierId &&
+                (t.status === 'pending_approval' || (Array.isArray(t.destinations) && t.destinations.some(d => d && d.status === 'pending_approval')))
+            ) {
+                t.courierId = t.previousCourierId;
+                if (!t.courierName && t.previousCourierName) t.courierName = t.previousCourierName;
+                if (t.status === 'pending_approval') t.status = 'in_progress';
+            }
             if (t.status === 'pool' || (!t.courierId && !['completed','done','delivered'].includes(t.status))) { pool.push(t); return; }
             if (t.status === 'assigned') {
                 t.status = 'in_progress';

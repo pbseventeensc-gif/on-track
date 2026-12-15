@@ -5081,6 +5081,10 @@
                     sjNumber:(target.noSJ || '').replace(/^#/, '')})) : '';
             const report = {status:'pending_approval',pendingReason:reason,pendingNote:note,
                 pendingProofPhotoUrl:photo,pendingAt:nowIso};
+            const isPasarMingguBranchVal = (...vals) => vals.some(v => {
+                const compact = String(v || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+                return compact === 'pasarminggu' || compact === 'pasming';
+            });
             const updateTrip = trip => {
                 const destinations = trip.destinations?.length ? trip.destinations : [{
                     stopIndex:target.stopIndex || 1,locationName:target.destination || '',
@@ -5090,14 +5094,33 @@
                 const selected = destinations[index];
                 if (['done','completed','delivered'].includes(selected.status) || selected.completedTime || selected.completedAt)
                     throw Error('Pengiriman sudah selesai. Laporan pending tidak disimpan.');
-                const unassigned = {courierId:'',courierName:'',assignedTo:'',driver:'',carrier:'',
-                    vehiclePlate:'',vehicleName:'',previousCourierId:trip.courierId || '',
-                    previousCourierName:trip.courierName || '',assignedAt:null,acceptedTime:null,
-                    completedAt:null,completedTime:null};
                 const attempts = [...(selected.failedAttempts || trip.failedAttempts || []),{
                     courierId:trip.courierId || '',courierName:trip.courierName || '',
                     sourceTripId:rootId,reason,note,photoUrl:photo,reportedAt:nowIso}];
                 const failed = {...selected,...report,failedAttempts:attempts};
+                const keepAssigned = isPasarMingguBranchVal(trip.branchId, target.branchId, typeof currentCourier !== 'undefined' && currentCourier?.branchId);
+                if (keepAssigned) {
+                    const nextStatus = (!trip.status || trip.status === 'pool' || trip.status === 'completed' || trip.status === 'done' || trip.status === 'pending_approval')
+                        ? 'in_progress'
+                        : trip.status;
+                    return {
+                        source: {
+                            ...trip,
+                            status: nextStatus,
+                            deliveryStatus: nextStatus,
+                            pendingReason: reason,
+                            pendingNote: note,
+                            pendingProofPhotoUrl: photo,
+                            pendingAt: nowIso,
+                            destinations: destinations.map((d, i) => i === index ? failed : d)
+                        },
+                        keptAssigned: true
+                    };
+                }
+                const unassigned = {courierId:'',courierName:'',assignedTo:'',driver:'',carrier:'',
+                    vehiclePlate:'',vehicleName:'',previousCourierId:trip.courierId || '',
+                    previousCourierName:trip.courierName || '',assignedAt:null,acceptedTime:null,
+                    completedAt:null,completedTime:null};
                 const queued = {...trip,...unassigned,...report,failedAttempts:attempts,
                     priority:'urgent',isFailed:true,isPendingRollover:true,destinations:[failed]};
                 if (destinations.length === 1) return {source:queued};
@@ -5112,11 +5135,13 @@
                         customer:selected.customer || selected.clientName || trip.customer || '',
                         address:selected.address || trip.address || '',items:selected.items || trip.items || []}};
             };
+            let keptAssigned = false;
             if (local) {
                 const stored = JSON.parse(localStorage.getItem('wtrack_local_trips') || '[]');
                 const trip = stored.find(t => (t.id || t.tripId) === rootId);
                 if (!trip) throw Error('Tugas tidak ditemukan.');
                 const result = updateTrip(trip);
+                keptAssigned = !!result.keptAssigned;
                 const next = stored.map(t => t === trip ? result.source : t);
                 if (result.queued) next.push(result.queued);
                 if (window.persistLocalSandboxTrips) await window.persistLocalSandboxTrips(next);
@@ -5131,15 +5156,27 @@
                     if (typeof doesTripBelongToCurrentCourier === 'function' && !doesTripBelongToCurrentCourier(trip))
                         throw Error('Tugas sudah berpindah kurir. Muat ulang.');
                     const result = updateTrip(trip);
+                    keptAssigned = !!result.keptAssigned;
                     tx.update(ref,result.source);
                     if (result.queued) tx.set(firestoreDb.collection('trips').doc(requeueId),result.queued);
                 });
             }
-            masterShipments = masterShipments.filter(s => s.id !== id);
+            if (keptAssigned) {
+                target.status = 'pending';
+                target.isPendingReported = true;
+                target.pendingReason = reason;
+                target.pendingNote = note;
+                target.pendingProofPhotoUrl = photo;
+                target.pendingAt = nowIso;
+            } else {
+                masterShipments = masterShipments.filter(s => s.id !== id);
+            }
             renderHomeScreen();renderShipmentsScreen();
             const modal = bootstrap.Modal.getInstance(document.getElementById('pendingReportModal'));
             modal?.hide();
-            showToast(`Laporan Pending (${reason}) tersimpan dan muncul di Delivery Order.`);
+            showToast(keptAssigned
+                ? `Laporan Pending (${reason}) terkirim ke Admin untuk persetujuan.`
+                : `Laporan Pending (${reason}) tersimpan dan muncul di Delivery Order.`);
         } catch(error) {
             console.warn('Laporan pending belum tersimpan:',error);
             showToast(error.message || 'Laporan pending belum tersimpan. Coba lagi.');
@@ -5628,7 +5665,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="0fc9b01c2d680ffa"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="b55b4add0f93d98d"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

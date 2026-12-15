@@ -2,7 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const PasarMingguScope = require('../js/pasar_minggu_scope.js');
+const DeliveryIdentity = require('../js/delivery_identity.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -119,4 +121,262 @@ test('index.html, app.js, courier_audit.js, kurir.html and public/ mirrors have 
     assert.ok(kurirHtml.includes('upload-modal-doc-label'));
     assert.ok(kurirHtml.includes('Foto Tanda Terima Tukar Faktur'));
     assert.ok(kurirHtml.includes('syncCourierProfileFromFirestore'));
+});
+
+test('Pasar Minggu submitPendingReport keeps courierId assigned (Option A) and does not requeue to pool', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'kurir.html'), 'utf8');
+    const tripDoc = {
+        id: 'TRIP_PM_TEST_1',
+        tripId: 'TRIP_PM_TEST_1',
+        branchId: 'pasar_minggu',
+        taskType: 'barang',
+        status: 'in_progress',
+        courierId: 'GiTRB56t5Gd6tsavKWQ7fdRaBN83',
+        courierName: 'Gunawan',
+        destinations: [
+            { deliveryId: 'del-1', stopIndex: 1, locationName: 'Toko A', address: 'Jl. A', status: 'in_progress' },
+            { deliveryId: 'del-2', stopIndex: 2, locationName: 'Toko B', address: 'Jl. B', status: 'in_progress' }
+        ]
+    };
+    const target = {
+        id: 'TRIP_PM_TEST_1_STOP_0',
+        rootTripId: 'TRIP_PM_TEST_1',
+        deliveryId: 'del-1',
+        stopIndex: 1,
+        noSJ: '#SJ-PM-1',
+        branchId: 'pasar_minggu',
+        status: 'in-transit'
+    };
+    let updatedPayload = null;
+    let createdRequeue = false;
+    let lastToast = '';
+    const fields = {
+        'pending-reason-input': { value: 'Toko / Klien Tutup' },
+        'pending-note-input': { value: 'Tutup jam 17:00' }
+    };
+    const ctx = vm.createContext({
+        window: {},
+        currentPendingTripId: target.id,
+        currentPendingPhoto: '',
+        currentCourier: { uid: 'GiTRB56t5Gd6tsavKWQ7fdRaBN83', branchId: 'pasar_minggu' },
+        masterShipments: [target],
+        DeliveryIdentity,
+        firestoreDb: {
+            collection: () => ({
+                doc: docId => ({ id: docId })
+            }),
+            runTransaction: async fn => {
+                await fn({
+                    get: async () => ({ exists: true, data: () => tripDoc }),
+                    update: (_ref, data) => { updatedPayload = data; },
+                    set: () => { createdRequeue = true; }
+                });
+            }
+        },
+        document: { getElementById: id => fields[id] || {} },
+        renderHomeScreen() {},
+        renderShipmentsScreen() {},
+        showToast(msg) { lastToast = msg; },
+        bootstrap: { Modal: { getInstance: () => null } },
+        console
+    });
+    vm.runInContext(
+        html.slice(html.indexOf('    async function submitPendingReport('), html.indexOf("    let currentSJPhoto = ''")),
+        ctx
+    );
+    await ctx.submitPendingReport();
+
+    assert.equal(createdRequeue, false);
+    assert.ok(updatedPayload);
+    assert.equal(updatedPayload.courierId, 'GiTRB56t5Gd6tsavKWQ7fdRaBN83');
+    assert.equal(updatedPayload.courierName, 'Gunawan');
+    assert.equal(updatedPayload.status, 'in_progress');
+    assert.equal(updatedPayload.destinations.length, 2);
+    assert.equal(updatedPayload.destinations[0].status, 'pending_approval');
+    assert.equal(updatedPayload.destinations[0].pendingReason, 'Toko / Klien Tutup');
+    assert.equal(updatedPayload.destinations[1].status, 'in_progress');
+    assert.equal(ctx.masterShipments.length, 1);
+    assert.equal(ctx.masterShipments[0].isPendingReported, true);
+    assert.match(lastToast, /terkirim ke Admin/);
+});
+
+test('Dashboard alerts & notification bell scope Pasar Minggu pending_approval by branch/sub-role and reject clears pendingReason', async () => {
+    const appJs = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    const slice = (startMarker, endMarker) => {
+        const s = appJs.indexOf(startMarker);
+        const e = appJs.indexOf(endMarker, s);
+        assert.ok(s >= 0 && e > s, `Failed slicing ${startMarker}..${endMarker}`);
+        return appJs.slice(s, e);
+    };
+
+    const todayIso = new Date().toISOString();
+    const trips = [
+        {
+            id: 'TRIP_PM_BARANG',
+            branchId: 'pasar_minggu',
+            taskType: 'barang',
+            status: 'in_progress',
+            courierId: 'GiTRB56t5Gd6tsavKWQ7fdRaBN83',
+            courierName: 'Gunawan',
+            date: todayIso,
+            destinations: [{ stopIndex: 1, locationName: 'Wellen Cikokol', status: 'pending_approval', pendingReason: 'Toko / Klien Tutup', pendingAt: todayIso }]
+        },
+        {
+            id: 'TRIP_PUSAT_LEAK',
+            branchId: 'pusat',
+            taskType: 'barang',
+            status: 'in_progress',
+            courierId: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3',
+            courierName: 'Ahmad',
+            date: todayIso,
+            destinations: [{ stopIndex: 1, locationName: 'Klien Pusat', status: 'pending_approval', pendingReason: 'Tutup Pusat', pendingAt: todayIso }]
+        }
+    ];
+
+    const elements = {
+        'priority-alerts': { innerHTML: '' },
+        'notif-list-container': { innerHTML: '' },
+        'notif-badge': { innerText: '', classList: { add() {}, remove() {} } },
+        'notif-count-text': { innerText: '' }
+    };
+    let rejectedUpdate = null;
+
+    const ctx = vm.createContext({
+        window: { PasarMingguScope },
+        document: { getElementById: id => elements[id] || null },
+        console,
+        Date,
+        Set,
+        setInterval: () => 0,
+        currentUserRole: 'admin_pasar_minggu_barang',
+        currentUserBranchId: 'pasar_minggu',
+        allCurrentTrips: trips,
+        registeredUsers: {
+            GiTRB56t5Gd6tsavKWQ7fdRaBN83: 'Gunawan',
+            orS9eYipFvhkcaSSaPlEVSljHEP2: 'Athori',
+            '9dhFtf5QTQW8zmb8cZW5YFgZfmH3': 'Ahmad'
+        },
+        registeredUsersObjects: {
+            GiTRB56t5Gd6tsavKWQ7fdRaBN83: { name: 'Gunawan', role: 'kurir', courierType: 'barang', branchId: 'pasar_minggu' },
+            orS9eYipFvhkcaSSaPlEVSljHEP2: { name: 'Athori', role: 'kurir', courierType: 'barang', branchId: 'pasar_minggu' },
+            '9dhFtf5QTQW8zmb8cZW5YFgZfmH3': { name: 'Ahmad', role: 'kurir', courierType: 'barang', branchId: 'pusat' }
+        },
+        MASTER_COURIERS: [],
+        deletedCourierUids: new Set(),
+        notificationItems: [],
+        lastNotifCount: 0,
+        isNotificationRead: false,
+        getScopedTrips: list => list,
+        isKawanLamaUser: () => false,
+        canManageShipments: () => true,
+        getCourierDisplayName: id => ({ GiTRB56t5Gd6tsavKWQ7fdRaBN83: 'Gunawan', orS9eYipFvhkcaSSaPlEVSljHEP2: 'Athori', '9dhFtf5QTQW8zmb8cZW5YFgZfmH3': 'Ahmad' }[id] || ''),
+        getLocalTodayDateString: () => {
+            const n = new Date();
+            return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+        },
+        showToast() {},
+        alert(msg) { throw new Error(msg); },
+        getDb: () => ({
+            collection: () => ({
+                doc: id => ({
+                    get: async () => ({ exists: true, data: () => trips.find(t => t.id === id) }),
+                    update: async payload => { rejectedUpdate = payload; }
+                })
+            })
+        })
+    });
+
+    const code = [
+        slice('function isPasarMingguAdmin(', 'function escapeCourierText('),
+        slice('function syncDynamicFirebaseCouriers(', 'function syncCourierNames('),
+        slice('function normalizeAppBranchId(', 'function switchBranchFilter('),
+        slice('let currentActiveAlertDay =', 'function toggleSidebar(')
+    ].join('\n');
+    vm.runInContext(code, ctx);
+
+    // 1. Admin Barang Pasar Minggu sees Gunawan's barang pending alert, NOT Pusat's
+    ctx.updateDynamicAlerts();
+    assert.ok(elements['priority-alerts'].innerHTML.includes('Wellen Cikokol'));
+    assert.ok(elements['priority-alerts'].innerHTML.includes('Gunawan'));
+    assert.ok(!elements['priority-alerts'].innerHTML.includes('Klien Pusat'));
+
+    // 2. Admin Finance (tukar_faktur) does NOT see barang pending alert
+    ctx.currentUserRole = 'admin_pasar_minggu_faktur';
+    ctx.updateDynamicAlerts();
+    assert.ok(!elements['priority-alerts'].innerHTML.includes('Wellen Cikokol'));
+
+    // 3. Superadmin Pasar Minggu sees Gunawan's alert, NOT Pusat's
+    ctx.currentUserRole = 'admin_pasar_minggu';
+    ctx.updateDynamicAlerts();
+    assert.ok(elements['priority-alerts'].innerHTML.includes('Wellen Cikokol'));
+    assert.ok(!elements['priority-alerts'].innerHTML.includes('Klien Pusat'));
+
+    // 4. Rejecting clears pendingReason and sets status to arrived
+    await ctx.rejectDestinationPending('TRIP_PM_BARANG', 1);
+    assert.ok(rejectedUpdate);
+    assert.equal(rejectedUpdate.destinations[0].status, 'arrived');
+    assert.equal(rejectedUpdate.destinations[0].pendingReason, '');
+    assert.equal(rejectedUpdate.pendingReason, '');
+
+    // 5. Dynamic courier sync registers Athori under Pasar Minggu barang scope
+    ctx.syncDynamicFirebaseCouriers([
+        {
+            id: 'orS9eYipFvhkcaSSaPlEVSljHEP2',
+            data: () => ({
+                name: 'Athori',
+                email: 'athori@gmail.com',
+                role: 'kurir',
+                vehicleType: 'motor',
+                courierType: 'barang',
+                branchId: 'pasar_minggu'
+            })
+        }
+    ]);
+    const athori = ctx.MASTER_COURIERS.find(c => c.defaultUid === 'orS9eYipFvhkcaSSaPlEVSljHEP2');
+    assert.ok(athori);
+    assert.equal(athori.displayName, 'Athori');
+    assert.equal(athori.branchId, 'pasar_minggu');
+    assert.equal(athori.courierType, 'barang');
+    ctx.currentUserRole = 'admin_pasar_minggu_barang';
+    assert.equal(ctx.isCourierInActiveBranch('orS9eYipFvhkcaSSaPlEVSljHEP2'), true);
+    ctx.currentUserRole = 'admin_pasar_minggu_faktur';
+    assert.equal(ctx.isCourierInActiveBranch('orS9eYipFvhkcaSSaPlEVSljHEP2'), false);
+});
+
+test('database.rules.json includes Athori and Gunawan UIDs in both .read and $node/.write', () => {
+    const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8'));
+    for (const uid of ['orS9eYipFvhkcaSSaPlEVSljHEP2', 'GiTRB56t5Gd6tsavKWQ7fdRaBN83']) {
+        assert.ok(rules.rules['.read'].includes(`auth.uid === '${uid}'`), `Missing ${uid} in .read`);
+        assert.ok(rules.rules['$node']['.write'].includes(`auth.uid === '${uid}'`), `Missing ${uid} in $node/.write`);
+    }
+});
+
+test('Dashboard mobile notification bell dropdown and iOS/Android PWA manifest & PNG icons are wired and mirrored', () => {
+    for (const rel of ['index.html', 'public/index.html']) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        assert.ok(html.includes('href="/manifest-dashboard.json"'), `${rel} missing manifest-dashboard.json`);
+        assert.ok(html.includes('href="/assets/apple-touch-icon.png"'), `${rel} missing PNG apple-touch-icon`);
+        assert.ok(html.includes('name="apple-mobile-web-app-title"'), `${rel} missing apple-mobile-web-app-title`);
+        assert.ok(html.includes('name="apple-mobile-web-app-status-bar-style" content="default"'), `${rel} should use default iOS status bar style`);
+    }
+    for (const rel of ['manifest-dashboard.json', 'public/manifest-dashboard.json']) {
+        const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+        assert.equal(manifest.display, 'standalone');
+        assert.ok(manifest.icons.some(i => i.src === '/assets/pwa-icon-192.png' && i.type === 'image/png'));
+        assert.ok(manifest.icons.some(i => i.src === '/assets/pwa-icon-512.png' && i.type === 'image/png'));
+    }
+    for (const iconRel of [
+        'assets/apple-touch-icon.png', 'public/assets/apple-touch-icon.png',
+        'assets/pwa-icon-192.png', 'public/assets/pwa-icon-192.png',
+        'assets/pwa-icon-512.png', 'public/assets/pwa-icon-512.png'
+    ]) {
+        const stat = fs.statSync(path.join(ROOT, iconRel));
+        assert.ok(stat.size > 1000, `${iconRel} should be a valid non-empty PNG`);
+    }
+    for (const rel of ['css/style.css', 'public/css/style.css']) {
+        const css = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        assert.ok(css.includes('position: fixed !important;'), `${rel} missing fixed mobile #notif-dropdown`);
+        assert.ok(css.includes('left: 12px !important;'), `${rel} missing left: 12px for mobile #notif-dropdown`);
+        assert.ok(css.includes('right: 12px !important;'), `${rel} missing right: 12px for mobile #notif-dropdown`);
+    }
 });
