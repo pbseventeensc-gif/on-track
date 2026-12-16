@@ -380,3 +380,72 @@ test('Dashboard mobile notification bell dropdown and iOS/Android PWA manifest &
         assert.ok(css.includes('right: 12px !important;'), `${rel} missing right: 12px for mobile #notif-dropdown`);
     }
 });
+
+test('Pasar Minggu fleet-inventory is restricted strictly to adminpasming@gmail.com', () => {
+    assert.equal(PasarMingguScope.canAccessPasarMingguFleetInventory('adminpasming@gmail.com'), true);
+    assert.equal(PasarMingguScope.canAccessPasarMingguFleetInventory('ADMINPASMING@GMAIL.COM '), true);
+    assert.equal(PasarMingguScope.canAccessPasarMingguFleetInventory('adminfinance@gmail.com'), false);
+    assert.equal(PasarMingguScope.canAccessPasarMingguFleetInventory('adminlogistic@gmail.com'), false);
+    assert.equal(PasarMingguScope.canAccessPasarMingguFleetInventory('admin.pasarminggu@wellenprint.com'), false);
+    assert.equal(PasarMingguScope.canAccessPasarMingguFleetInventory(''), false);
+
+    assert.equal(PasarMingguScope.isTabAllowedForPasarMinggu('fleet-inventory', 'admin_pasar_minggu', 'adminpasming@gmail.com'), true);
+    assert.equal(PasarMingguScope.isTabAllowedForPasarMinggu('fleet-inventory', 'admin_pasar_minggu', 'admin.pasarminggu@wellenprint.com'), false);
+    assert.equal(PasarMingguScope.isTabAllowedForPasarMinggu('fleet-inventory', 'admin_pasar_minggu_faktur', 'adminfinance@gmail.com'), false);
+    assert.equal(PasarMingguScope.isTabAllowedForPasarMinggu('fleet-inventory', 'admin_pasar_minggu_barang', 'adminlogistic@gmail.com'), false);
+});
+
+test('arihermansyah is recognized as Driver Mobil (mobil / 🚚) in Dashboard and kurir.html', () => {
+    const appJs = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    const slice = (startMarker, endMarker) => {
+        const s = appJs.indexOf(startMarker);
+        const e = appJs.indexOf(endMarker, s);
+        assert.ok(s >= 0 && e > s, `Failed slicing ${startMarker}..${endMarker}`);
+        return appJs.slice(s, e);
+    };
+    const ctx = vm.createContext({
+        window: { PasarMingguScope },
+        console,
+        Set,
+        RegExp,
+        MASTER_COURIERS: [],
+        COURIER_FLEET_MAPPING: { mobil: [], motor: [] },
+        deletedCourierUids: new Set(),
+        registeredUsers: {},
+        registeredUsersObjects: {}
+    });
+    vm.runInContext([
+        slice('function syncDynamicFirebaseCouriers(', 'function syncCourierNames('),
+        slice('function normalizeCourierIdentity(', 'function isRecognizedCourier(')
+    ].join('\n'), ctx);
+
+    ctx.syncDynamicFirebaseCouriers([
+        {
+            id: 'uid-ari-pm',
+            data: () => ({
+                name: 'Ari Hermansyah',
+                email: 'arihermansyah@gmail.com',
+                role: 'kurir',
+                branchId: 'pasar_minggu'
+            })
+        }
+    ]);
+    const ari = ctx.MASTER_COURIERS.find(c => c.defaultUid === 'uid-ari-pm');
+    assert.ok(ari);
+    assert.equal(ari.role, 'driver');
+    assert.equal(ari.vehicleType, 'mobil');
+    assert.equal(ari.branchId, 'pasar_minggu');
+
+    const norm = ctx.normalizeCourierIdentity('arihermansyah@gmail.com', 'Ari Hermansyah');
+    assert.equal(norm.vehicleType, 'mobil');
+    assert.equal(norm.role, 'driver');
+
+    const kurirHtml = fs.readFileSync(path.join(ROOT, 'kurir.html'), 'utf8');
+    const fnStart = kurirHtml.indexOf('    function isCourierMobil(c)');
+    const fnEnd = kurirHtml.indexOf('    // Master Fleet Identity Mapping', fnStart);
+    assert.ok(fnStart >= 0 && fnEnd > fnStart);
+    const kCtx = vm.createContext({});
+    vm.runInContext(kurirHtml.slice(fnStart, fnEnd), kCtx);
+    assert.equal(kCtx.isCourierMobil({ email: 'arihermansyah@gmail.com', name: 'Ari Hermansyah', role: 'Kurir Motor', vehicleType: 'motor' }), true);
+    assert.equal(kCtx.isCourierMobil({ email: 'ahmadmotor03@gmail.com', name: 'Ahmad', role: 'Kurir Motor', vehicleType: 'motor' }), false);
+});

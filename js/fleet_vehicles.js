@@ -8,8 +8,41 @@
     'use strict';
 
     const STORAGE_KEY = 'wtrack_fleet_vehicles_v6';
+    const PASAR_MINGGU_STORAGE_KEY = 'wtrack_fleet_vehicles_pasar_minggu_v1';
     const CENTRAL_PHONE_KEY = 'wtrack_fleet_central_phone';
+    const PASAR_MINGGU_CENTRAL_PHONE_KEY = 'wtrack_fleet_central_phone_pasar_minggu';
     const DEFAULT_CENTRAL_PHONE = '6281210203040';
+
+    function getCurrentFleetEmail() {
+        if (typeof window.getCurrentUserEmail === 'function') return window.getCurrentUserEmail();
+        const authEmail = window.firebase?.auth?.()?.currentUser?.email || '';
+        return String(window.currentUserEmail || (typeof currentUserEmail !== 'undefined' ? currentUserEmail : '') || authEmail || '').toLowerCase().trim();
+    }
+
+    function isPasarMingguFleetAdmin() {
+        const email = getCurrentFleetEmail();
+        if (window.PasarMingguScope && typeof window.PasarMingguScope.canAccessPasarMingguFleetInventory === 'function') {
+            return window.PasarMingguScope.canAccessPasarMingguFleetInventory(email);
+        }
+        return email === 'adminpasming@gmail.com';
+    }
+
+    function canAccessFleetModule() {
+        const role = (window.currentUserRole || (typeof currentUserRole !== 'undefined' ? currentUserRole : '')).toLowerCase();
+        return role === 'super_admin' || role === 'superadmin' || role === 'admin' || isPasarMingguFleetAdmin();
+    }
+
+    function getActiveFleetBranch() {
+        return isPasarMingguFleetAdmin() ? 'pasar_minggu' : 'pusat';
+    }
+
+    function getFleetStorageKey() {
+        return getActiveFleetBranch() === 'pasar_minggu' ? PASAR_MINGGU_STORAGE_KEY : STORAGE_KEY;
+    }
+
+    function getCentralPhoneStorageKey() {
+        return getActiveFleetBranch() === 'pasar_minggu' ? PASAR_MINGGU_CENTRAL_PHONE_KEY : CENTRAL_PHONE_KEY;
+    }
 
     // 12 Company Operational Vehicles (6 Granmax, 4 Truk Box, 1 Pick Up, 1 L300)
     const DEFAULT_FLEET = [
@@ -245,6 +278,7 @@
     }
 
     function getFleetDrivers() {
+        const activeBranch = getActiveFleetBranch();
         const drivers = new Map();
         const add = (id, name, canonicalId = id) => {
             if (!id || !name || isRemovedFleetDriver(id, name)) return;
@@ -252,16 +286,36 @@
                 (deletedCourierUids.has(id) || deletedCourierUids.has(canonicalId))) return;
             drivers.set(canonicalId, {id: canonicalId, name, role: 'driver'});
         };
-        MASTER_PERSONIL.forEach(p => add(p.id, p.name));
+        const isPasarMingguBranchProfile = (branchVal, emailVal = '', nameVal = '') => {
+            const norm = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function')
+                ? window.PasarMingguScope.normalizeBranchId(branchVal, '')
+                : String(branchVal || '').toLowerCase().trim();
+            if (norm === 'pasar_minggu') return true;
+            return /ari[\s._-]*hermansyah/i.test(`${emailVal} ${nameVal}`);
+        };
+        if (activeBranch !== 'pasar_minggu') {
+            MASTER_PERSONIL.forEach(p => add(p.id, p.name));
+        }
         const globalMasters = typeof MASTER_COURIERS !== 'undefined' ? MASTER_COURIERS : (window.MASTER_COURIERS || []);
-        globalMasters.filter(p => p.role === 'driver').forEach(p =>
+        globalMasters.filter(p => {
+            const isDriverRole = p.role === 'driver' || p.vehicleType === 'mobil' || /ari[\s._-]*hermansyah/i.test(`${p.displayName || ''} ${p.accountName || ''}`);
+            if (!isDriverRole) return false;
+            if (activeBranch === 'pasar_minggu') {
+                return isPasarMingguBranchProfile(p.branchId, p.accountName, p.displayName);
+            }
+            return true;
+        }).forEach(p =>
             add(p.defaultUid || p.canonicalId, p.displayName, p.canonicalId));
         const profiles = typeof registeredUsersObjects !== 'undefined' ? registeredUsersObjects : {};
         const seen = new Set();
         Object.entries(profiles).forEach(([key, profile]) => {
             if (!profile || seen.has(profile)) return;
             seen.add(profile);
-            if (!/driver|sopir/i.test(profile.role || '') || profile.disabled || profile.deleted) return;
+            if (profile.disabled || profile.deleted) return;
+            const isAri = /ari[\s._-]*hermansyah/i.test(`${profile.email || ''} ${profile.name || ''} ${profile.courierId || ''}`);
+            const isDriverProfile = /driver|sopir/i.test(profile.role || '') || String(profile.vehicleType || '').toLowerCase().includes('mobil') || isAri;
+            if (!isDriverProfile) return;
+            if (activeBranch === 'pasar_minggu' && !isPasarMingguBranchProfile(profile.branchId, profile.email, profile.name)) return;
             const id = profile.userId || profile.uid || key;
             const identity = typeof normalizeCourierIdentity === 'function' ? normalizeCourierIdentity(id, profile.name || '') : null;
             const canonicalId = identity?.isMaster ? identity.canonicalId : (profile.courierId || id);
@@ -276,9 +330,7 @@
 
     // RBAC Guard helper
     function assertSuperAdmin() {
-        const role = (window.currentUserRole || (typeof currentUserRole !== 'undefined' ? currentUserRole : '')).toLowerCase();
-        const isSuperAdmin = (role === 'super_admin' || role === 'superadmin' || role === 'admin');
-        if (!isSuperAdmin) {
+        if (!canAccessFleetModule()) {
             console.error('[RBAC_DENIED] Akses ditolak: Modul fleet_vehicles hanya untuk Super Admin.');
             throw new Error('403 Forbidden: Modul fleet_vehicles hanya dapat diakses oleh Super Admin.');
         }
@@ -481,11 +533,13 @@
     // Local Storage & Supabase Sync Layer
     function getStoredFleet() {
         assertSuperAdmin();
+        const branch = getActiveFleetBranch();
+        const storageKey = getFleetStorageKey();
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = localStorage.getItem(storageKey);
             let fleet = raw ? JSON.parse(raw) : null;
-            if (!fleet || !Array.isArray(fleet) || fleet.length === 0) {
-                fleet = DEFAULT_FLEET;
+            if (!fleet || !Array.isArray(fleet) || (branch !== 'pasar_minggu' && fleet.length === 0)) {
+                fleet = branch === 'pasar_minggu' ? [] : DEFAULT_FLEET;
             }
 
             // Ensure each vehicle has service_history array initialized
@@ -510,13 +564,13 @@
             return fleet;
         } catch (e) {
             console.warn('[FLEET_STORAGE] Fallback to default fleet:', e);
-            return DEFAULT_FLEET;
+            return branch === 'pasar_minggu' ? [] : DEFAULT_FLEET;
         }
     }
 
     function saveStoredFleet(list) {
         assertSuperAdmin();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        localStorage.setItem(getFleetStorageKey(), JSON.stringify(list));
     }
 
     function formatPrettyDate(dateStr) {
@@ -608,7 +662,7 @@
 
     function getCentralPhone() {
         try {
-            const stored = localStorage.getItem(CENTRAL_PHONE_KEY);
+            const stored = localStorage.getItem(getCentralPhoneStorageKey());
             if (stored && stored.trim()) return stored.trim();
         } catch (e) {}
         return DEFAULT_CENTRAL_PHONE;
@@ -632,7 +686,7 @@
             alert('Nomor WhatsApp tidak valid. Masukkan nomor yang benar (contoh: 081210203040).');
             return false;
         }
-        localStorage.setItem(CENTRAL_PHONE_KEY, cleaned);
+        localStorage.setItem(getCentralPhoneStorageKey(), cleaned);
         showFleetToast('Nomor WhatsApp Alert berhasil diperbarui!');
         renderFleetInventoryView();
         return true;
@@ -743,9 +797,7 @@
         if (!container) return;
 
         // UI Guard
-        const role = (window.currentUserRole || (typeof currentUserRole !== 'undefined' ? currentUserRole : '')).toLowerCase();
-        const isSuperAdmin = (role === 'super_admin' || role === 'superadmin' || role === 'admin');
-        if (!isSuperAdmin) {
+        if (!canAccessFleetModule()) {
             container.innerHTML = `
                 <div class="border rounded-4 p-5 bg-white text-center my-4 shadow-sm">
                     <div class="mb-3 text-danger"><i class="bi bi-shield-lock-fill" style="font-size: 3rem;"></i></div>
@@ -873,7 +925,10 @@
         if (!tbody) return;
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-truck fs-2 d-block mb-2 text-secondary"></i>Tidak ada kendaraan yang cocok dengan filter.</td></tr>`;
+            const emptyMsg = (fleet.length === 0 && getActiveFleetBranch() === 'pasar_minggu')
+                ? 'Belum ada kendaraan armada di Cabang Pasar Minggu. Klik <b>+ Tambah Armada</b> untuk menambahkan unit.'
+                : 'Tidak ada kendaraan yang cocok dengan filter.';
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-truck fs-2 d-block mb-2 text-secondary"></i>${emptyMsg}</td></tr>`;
             return;
         }
 

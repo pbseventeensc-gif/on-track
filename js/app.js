@@ -185,6 +185,25 @@ let notificationItems = [];
 var currentUserRole = window.currentUserRole || "super_admin";
 window.currentUserRole = currentUserRole;
 let currentUserBranchId = "pusat";
+var currentUserEmail = window.currentUserEmail || '';
+window.currentUserEmail = currentUserEmail;
+
+function getCurrentUserEmail() {
+    const authEmail = (typeof firebaseAuth !== 'undefined' && firebaseAuth?.currentUser?.email) ? firebaseAuth.currentUser.email : '';
+    return String(window.currentUserEmail || currentUserEmail || authEmail || '').toLowerCase().trim();
+}
+window.getCurrentUserEmail = getCurrentUserEmail;
+
+function canAccessFleetInventory(role, email) {
+    const r = String(role !== undefined ? role : currentUserRole || '').toLowerCase().trim();
+    if (r === 'super_admin' || r === 'superadmin' || r === 'admin') return true;
+    const em = String(email !== undefined ? email : getCurrentUserEmail() || '').toLowerCase().trim();
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.canAccessPasarMingguFleetInventory === 'function') {
+        return window.PasarMingguScope.canAccessPasarMingguFleetInventory(em);
+    }
+    return em === 'adminpasming@gmail.com';
+}
+window.canAccessFleetInventory = canAccessFleetInventory;
 
 window.setCurrentUserRole = function(role) {
     currentUserRole = role;
@@ -285,6 +304,7 @@ function syncDynamicFirebaseCouriers(snap) {
         const vTypeRaw = String(u.vehicleType || u.vehicle || '').toLowerCase().trim();
         if (u.isAdmin === true || adminRoles.has(roleRaw)) return;
 
+        const ariIdentityStr = `${u.email || ''} ${u.name || ''} ${u.displayName || ''} ${u.courierId || ''}`;
         const isDriver =
             roleRaw === 'driver' ||
             roleRaw === 'sopir' ||
@@ -292,6 +312,7 @@ function syncDynamicFirebaseCouriers(snap) {
             vTypeRaw.includes('mobil') ||
             vTypeRaw.includes('truk') ||
             vTypeRaw.includes('car') ||
+            /ari[\s._-]*hermansyah/i.test(ariIdentityStr) ||
             uid === 'oVRUVr4gYrXAKCeUmaclOAS1b5f2' ||
             uid === 'sURu5ZARkmeZz5o6ahOr0g1fx073';
         const isKurir =
@@ -622,7 +643,11 @@ function normalizeCourierIdentity(cId, cName) {
 
     // Fallback if not one of 22 master
     let vType = 'motor';
-    if (COURIER_FLEET_MAPPING.mobil.some(m => fullSearchStr.includes(m))) {
+    if (
+        COURIER_FLEET_MAPPING.mobil.some(m => fullSearchStr.includes(m)) ||
+        /ari[\s._-]*hermansyah/i.test(fullSearchStr) ||
+        (userObj && (String(userObj.vehicleType || '').toLowerCase().includes('mobil') || String(userObj.role || '').toLowerCase() === 'driver'))
+    ) {
         vType = 'mobil';
     }
     return {
@@ -2062,9 +2087,11 @@ function isTabAllowedForRole(role, viewId) {
 
     if (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
         if (window.PasarMingguScope && typeof window.PasarMingguScope.isTabAllowedForPasarMinggu === 'function') {
-            return window.PasarMingguScope.isTabAllowedForPasarMinggu(viewId, r);
+            return window.PasarMingguScope.isTabAllowedForPasarMinggu(viewId, r, getCurrentUserEmail());
         }
-        return ['dashboard', 'monitor', 'dispatch', 'courier-audit', 'pod-archive', 'settings'].includes(String(viewId || '').toLowerCase());
+        const allowedPM = ['dashboard', 'monitor', 'dispatch', 'courier-audit', 'pod-archive', 'settings'];
+        if (canAccessFleetInventory(r, getCurrentUserEmail())) allowedPM.push('fleet-inventory');
+        return allowedPM.includes(String(viewId || '').toLowerCase());
     }
 
     if (viewId === 'customers' && (
@@ -2108,9 +2135,9 @@ function isTabAllowedForRole(role, viewId) {
         return isCentralAdmin;
     }
 
-    // INVENTARIS ARMADA KENDARAAN (fleet_vehicles): SUPER ADMIN ONLY
+    // INVENTARIS ARMADA KENDARAAN (fleet_vehicles): SUPER ADMIN PUSAT OR adminpasming@gmail.com
     if (viewId === 'fleet-inventory') {
-        return r === 'super_admin' || r === 'superadmin' || r === 'admin';
+        return canAccessFleetInventory(r, getCurrentUserEmail());
     }
 
     if (isCentralAdmin) {
@@ -2162,7 +2189,7 @@ function applyRoleAccessControl() {
     const navCourierAudit = document.getElementById('nav-courier-audit');
     const navFleetInventory = document.getElementById('nav-fleet-inventory');
 
-    const isSuperAdminOnly = (r === 'super_admin' || r === 'superadmin' || r === 'admin');
+    const canSeeFleetInventory = canAccessFleetInventory(r, getCurrentUserEmail());
 
     // 1. AUDIT KURIR HARIAN: HANYA ADA DI MENU SUPERADMIN / ADMIN PUSAT ATAU ADMIN KURIR PASAR MINGGU
     const isPasarMinggu = (typeof isPasarMingguAdmin === 'function') && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '');
@@ -2171,9 +2198,9 @@ function applyRoleAccessControl() {
         navCourierAudit.style.display = canSeeCourierAudit ? 'flex' : 'none';
     }
 
-    // 2. INVENTARIS ARMADA (fleet_vehicles): SUPER ADMIN ONLY
+    // 2. INVENTARIS ARMADA (fleet_vehicles): SUPER ADMIN PUSAT OR adminpasming@gmail.com
     if (navFleetInventory) {
-        navFleetInventory.style.display = isSuperAdminOnly ? 'flex' : 'none';
+        navFleetInventory.style.display = canSeeFleetInventory ? 'flex' : 'none';
     }
 
     // Jika user non-superadmin sedang berada di view courier-audit atau fleet-inventory, alihkan ke dashboard
@@ -2183,7 +2210,7 @@ function applyRoleAccessControl() {
             if (typeof switchTab === 'function') switchTab('dashboard');
         }
     }
-    if (!isSuperAdminOnly) {
+    if (!canSeeFleetInventory) {
         const fleetInvView = document.getElementById('view-fleet-inventory');
         if (fleetInvView && (fleetInvView.classList.contains('active') || fleetInvView.style.display !== 'none')) {
             if (typeof switchTab === 'function') switchTab('dashboard');
@@ -2271,7 +2298,7 @@ function applyRoleAccessControl() {
             if (gName === 'qc-shipping') {
                 group.style.removeProperty('display');
                 group.querySelectorAll('.sub-nav-item').forEach(item => {
-                    if (item.id === 'nav-monitor' || item.id === 'nav-dispatch') {
+                    if (item.id === 'nav-monitor' || item.id === 'nav-dispatch' || (item.id === 'nav-fleet-inventory' && canSeeFleetInventory)) {
                         showEl(item);
                     } else {
                         hideEl(item);
@@ -2322,6 +2349,7 @@ function applyRoleAccessControl() {
         const allowedPMViews = isScopedSubAdmin
             ? new Set(['view-dashboard', 'view-monitor', 'view-dispatch', 'view-courier-audit', 'view-pod-archive'])
             : new Set(['view-dashboard', 'view-monitor', 'view-dispatch', 'view-courier-audit', 'view-pod-archive', 'view-settings']);
+        if (canSeeFleetInventory) allowedPMViews.add('view-fleet-inventory');
         if (activeSection && !allowedPMViews.has(activeSection.id) && typeof switchTab === 'function') {
             switchTab('dashboard');
         }
@@ -7607,6 +7635,8 @@ async function handleLogin(e) {
 function loginAsLocalDemoAdmin() {
     currentUserRole = 'super_admin';
     currentUserBranchId = 'pusat';
+    currentUserEmail = '';
+    window.currentUserEmail = '';
 
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
@@ -7643,6 +7673,10 @@ function applyCachedAdminProfile(cached) {
     if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
     if (cached.role) currentUserRole = cached.role;
     if (cached.branchId) currentUserBranchId = cached.branchId;
+    if (cached.email) {
+        currentUserEmail = String(cached.email).toLowerCase().trim();
+        window.currentUserEmail = currentUserEmail;
+    }
     const profileName = document.getElementById('profile-name');
     const profileRole = document.getElementById('profile-role');
     const profileAvatar = document.getElementById('profile-avatar');
@@ -7664,6 +7698,8 @@ function enterKawanLamaPresentationMode() {
     currentUserRole = 'kawan_lama';
     window.currentUserRole = 'kawan_lama';
     currentUserBranchId = 'pusat';
+    currentUserEmail = '';
+    window.currentUserEmail = '';
 
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
@@ -7769,6 +7805,8 @@ function initAuthListener() {
 
                         currentUserRole = uRole;
                         window.currentUserRole = uRole;
+                        currentUserEmail = uEmail;
+                        window.currentUserEmail = uEmail;
                         const defaultBranch = (uRole === 'admin_dm2' || uRole === 'dm2')
                             ? 'dm2'
                             : (isPasarMingguAdmin(uRole, uData.branchId || (inferredPM && inferredPM.branchId)) ? 'pasar_minggu' : 'pusat');
@@ -7842,6 +7880,7 @@ function initAuthListener() {
                         try {
                             localStorage.setItem('wtrack_cached_user_profile', JSON.stringify({
                                 uid: user.uid,
+                                email: uEmail,
                                 role: currentUserRole,
                                 branchId: currentUserBranchId,
                                 name: nameText,
@@ -7879,6 +7918,8 @@ function initAuthListener() {
             } else {
                 detachRtdbListener();
                 currentOnlineCouriers = {};
+                currentUserEmail = '';
+                window.currentUserEmail = '';
                 accountDeletionAllowed = false;
                 accountDeletionCheckedFor = null;
                 if (loginScreen) loginScreen.style.setProperty('display', 'flex', 'important');

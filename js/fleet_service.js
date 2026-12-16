@@ -5,6 +5,8 @@
     let eligibleCourierUid = '';
     let courierUid = '', courierVersion = 0, files = [], sending = false, draftId = null;
     let latestFleet = [], syncedFleet = '', adminBusy = false, adminLoaded = false;
+    let activeAdminUid = '', activeBranchId = 'pusat';
+    const versionKey = branch => branch === 'pasar_minggu' ? 'wtrack_service_fleet_version_pasar_minggu' : 'wtrack_service_fleet_version';
     const byId = id => root.document.getElementById(id);
     const user = () => root.firebase?.auth?.(root.courierFirebaseApp).currentUser;
     function endpoint() {
@@ -55,14 +57,24 @@
             eligibleCourierUid = access.canSubmit ? account.uid : '';
             if (entry) entry.hidden = !access.canSubmit;
             const select = byId('service-vehicle');
+            const manualWrap = byId('service-manual-plate-wrap');
+            const manualInput = byId('service-manual-plate');
+            const useManual = !!access.allowManualPlate && access.vehicles.length === 0;
+            if (manualWrap) manualWrap.hidden = !useManual;
+            if (manualInput) manualInput.required = useManual;
             if (select) {
                 const previousVehicle = select.value;
-                select.innerHTML = '<option value="">Pilih kendaraan</option>' + access.vehicles.map(v =>
-                    `<option value="${escape(v.id)}">${escape(v.plate_number)}${v.assigned_person_name ? ' · ' + escape(v.assigned_person_name) : ''}</option>`).join('');
-                const assigned = access.vehicles.find(v => v.assigned_person_id === account.uid ||
-                    (v.assigned_person_name && v.assigned_person_name.toLowerCase() === access.requesterName.toLowerCase()));
-                if (access.vehicles.some(v => v.id === previousVehicle)) select.value = previousVehicle;
-                else if (assigned) select.value = assigned.id;
+                if (useManual) {
+                    select.innerHTML = '<option value="manual">Input Nomor Polisi Manual (Armada belum didaftarkan)</option>';
+                    select.value = 'manual';
+                } else {
+                    select.innerHTML = '<option value="">Pilih kendaraan</option>' + access.vehicles.map(v =>
+                        `<option value="${escape(v.id)}">${escape(v.plate_number)}${v.assigned_person_name ? ' · ' + escape(v.assigned_person_name) : ''}</option>`).join('');
+                    const assigned = access.vehicles.find(v => v.assigned_person_id === account.uid ||
+                        (v.assigned_person_name && v.assigned_person_name.toLowerCase() === access.requesterName.toLowerCase()));
+                    if (access.vehicles.some(v => v.id === previousVehicle)) select.value = previousVehicle;
+                    else if (assigned) select.value = assigned.id;
+                }
             }
             const testing = byId('service-testing-note');
             if (testing) testing.hidden = !access.testing;
@@ -162,7 +174,9 @@
             for (const item of files) photos.push(await compressPhoto(item.file));
             if (user()?.uid !== submissionUid) throw Error('Sesi akun berubah. Silakan buka ulang halaman.');
             if (!draftId) draftId = root.crypto.randomUUID();
-            await api('submit', {id: draftId, vehicleId: byId('service-vehicle').value,
+            const vehicleId = byId('service-vehicle').value;
+            const manualPlate = vehicleId === 'manual' ? (byId('service-manual-plate')?.value.trim() || '') : '';
+            await api('submit', {id: draftId, vehicleId, manualPlate,
                 description: byId('service-description').value.trim(), odometer: byId('service-odometer').value.trim(), photos});
             clearFiles(); form.reset();
             message('courier-service-message', 'Pengajuan terkirim. Menunggu persetujuan Super Admin.');
@@ -175,6 +189,12 @@
             assigned_person_id:v.assigned_person_id || '', assigned_person_name:v.assigned_person_name || ''}));
     }
     function mountAdmin(container, fleet) {
+        const uid = user()?.uid || '';
+        if (activeAdminUid !== uid) {
+            activeAdminUid = uid;
+            adminLoaded = false;
+            syncedFleet = '';
+        }
         latestFleet = fleetPayload(fleet);
         if (!byId('fleet-service-admin')) {
             container.insertAdjacentHTML('beforeend', `<section id="fleet-service-admin" class="bg-white border rounded-3 p-3 mt-3">
@@ -194,19 +214,21 @@
             message('fleet-service-admin-message', 'Memuat pengajuan…');
             const access = await api('bootstrap');
             if (!access.canReview) throw Error('Akun ini belum memiliki izin persetujuan Super Admin di server.');
+            activeBranchId = access.branchId || 'pusat';
             let syncWarning = '';
             const signature = JSON.stringify(latestFleet);
             let baseVersion = null;
-            try { baseVersion = JSON.parse(root.localStorage.getItem('wtrack_service_fleet_version') || 'null'); } catch {}
+            const vKey = versionKey(activeBranchId);
+            try { baseVersion = JSON.parse(root.localStorage.getItem(vKey) || 'null'); } catch {}
             const remoteSignature = JSON.stringify(fleetPayload(access.vehicles));
             if (remoteSignature === signature) {
                 syncedFleet = signature;
-                root.localStorage.setItem('wtrack_service_fleet_version', JSON.stringify(access.registryVersion));
+                root.localStorage.setItem(vKey, JSON.stringify(access.registryVersion));
             } else if (forceSync || access.registryVersion === 0 || baseVersion === access.registryVersion) {
                 const payload = latestFleet;
                 const result = await api('syncFleet', {vehicles:payload, expectedVersion:access.registryVersion});
                 syncedFleet = JSON.stringify(payload);
-                root.localStorage.setItem('wtrack_service_fleet_version', JSON.stringify(result.version));
+                root.localStorage.setItem(vKey, JSON.stringify(result.version));
             } else {
                 syncWarning = 'Daftar armada server berbeda dari perangkat ini. Periksa Fleet Inventory, lalu tekan sinkronkan armada jika data perangkat ini yang akan digunakan.';
             }

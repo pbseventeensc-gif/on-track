@@ -14,6 +14,7 @@
     const PASAR_MINGGU_ADMIN_ROLE = 'admin_pasar_minggu';
     const PASAR_MINGGU_FAKTUR_ROLE = 'admin_pasar_minggu_faktur';
     const PASAR_MINGGU_BARANG_ROLE = 'admin_pasar_minggu_barang';
+    const PASAR_MINGGU_FLEET_ADMIN_EMAIL = 'adminpasming@gmail.com';
 
     const TASK_TYPES = {
         BARANG: 'barang',
@@ -239,9 +240,16 @@
         };
     }
 
-    function isTabAllowedForPasarMinggu(viewId, role) {
+    function canAccessPasarMingguFleetInventory(email) {
+        return String(email || '').toLowerCase().trim() === PASAR_MINGGU_FLEET_ADMIN_EMAIL;
+    }
+
+    function isTabAllowedForPasarMinggu(viewId, role, email = '') {
         const v = String(viewId || '').toLowerCase().trim();
         if (!v) return false;
+        if (v === 'fleet-inventory') {
+            return canAccessPasarMingguFleetInventory(email);
+        }
         const scope = getPasarMingguTaskScope(role);
         if (scope === TASK_TYPES.TUKAR_FAKTUR || scope === TASK_TYPES.BARANG) {
             return PASAR_MINGGU_SUBADMIN_ALLOWED_TABS.has(v);
@@ -266,6 +274,7 @@
         PASAR_MINGGU_ADMIN_ROLE,
         PASAR_MINGGU_FAKTUR_ROLE,
         PASAR_MINGGU_BARANG_ROLE,
+        PASAR_MINGGU_FLEET_ADMIN_EMAIL,
         TASK_TYPES,
         COURIER_TYPES,
         PASAR_MINGGU_ROLE_ALIASES,
@@ -283,6 +292,7 @@
         normalizeTaskType,
         getTaskTypeMeta,
         isTabAllowedForPasarMinggu,
+        canAccessPasarMingguFleetInventory,
         isCrossAssignment,
         matchesTaskTypeFilter
     };

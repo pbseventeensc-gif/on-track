@@ -154,3 +154,52 @@ test('web updates never reload an unsent service form or its selected photos', a
     dirty = false; await events.get('online')();
     assert.equal(fetches,1); assert.equal(reloads,1);
 });
+
+test('arihermansyah can submit service requests with empty Pasar Minggu fleet, isolated to adminpasming@gmail.com', async () => {
+    const c = setup('uid-ari-pm', { email: 'arihermansyah@gmail.com', name: 'Ari Hermansyah' });
+    const boot = await c.call('bootstrap');
+    assert.equal(boot.code, 200);
+    assert.equal(boot.body.canSubmit, true);
+    assert.equal(boot.body.branchId, 'pasar_minggu');
+    assert.deepEqual(boot.body.vehicles, []);
+    assert.equal(boot.body.allowManualPlate, true);
+
+    const submitted = await c.submit({ vehicleId: 'manual', manualPlate: 'B 1234 PM' });
+    assert.equal(submitted.code, 200);
+    assert.equal(submitted.body.request.plateNumber, 'B 1234 PM');
+    assert.equal(submitted.body.request.branchId, 'pasar_minggu');
+
+    // Pusat super-admin does NOT see Pasar Minggu requests and cannot review them
+    const pusatAdmin = setup('super-admin');
+    pusatAdmin.data.set(`${REQUESTS}/request-0001`, c.data.get(`${REQUESTS}/request-0001`));
+    pusatAdmin.data.set(`${PHOTOS}/request-0001_0`, c.data.get(`${PHOTOS}/request-0001_0`));
+    const pusatList = await pusatAdmin.call('list', null, { query: { scope: 'admin' } });
+    assert.equal(pusatList.body.requests.length, 0);
+    assert.equal((await pusatAdmin.call('review', { id: 'request-0001', status: 'approved', note: 'OK' })).code, 403);
+
+    // adminpasming@gmail.com sees Pasar Minggu requests, can sync Pasar Minggu registry, and can approve
+    const pmAdmin = setup('uid-admin-pasming', { email: 'adminpasming@gmail.com', name: 'Admin Pasming' });
+    pmAdmin.data.set(`${REQUESTS}/request-0001`, c.data.get(`${REQUESTS}/request-0001`));
+    pmAdmin.data.set(`${REQUESTS}/pusat-req-1`, { requesterUid: 'other', branchId: 'pusat', status: 'pending', createdAt: 500 });
+    pmAdmin.data.set(`${PHOTOS}/request-0001_0`, c.data.get(`${PHOTOS}/request-0001_0`));
+    const pmBoot = await pmAdmin.call('bootstrap');
+    assert.equal(pmBoot.body.canReview, true);
+    assert.equal(pmBoot.body.branchId, 'pasar_minggu');
+    assert.deepEqual(pmBoot.body.vehicles, []);
+
+    const syncRes = await pmAdmin.call('syncFleet', {
+        vehicles: [{ id: 'FLT-PM-1', plate_number: 'B 1234 PM', vehicle_category: 'granmax', assigned_person_id: 'uid-ari-pm', assigned_person_name: 'Ari Hermansyah' }],
+        expectedVersion: 0
+    });
+    assert.equal(syncRes.code, 200);
+    assert.ok(pmAdmin.data.has(`${CONFIG}/registry_pasar_minggu`));
+    assert.equal(pmAdmin.data.has(`${CONFIG}/registry`), false);
+
+    const pmList = await pmAdmin.call('list', null, { query: { scope: 'admin' } });
+    assert.equal(pmList.body.requests.length, 1);
+    assert.equal(pmList.body.requests[0].id, 'request-0001');
+
+    const approved = await pmAdmin.call('review', { id: 'request-0001', status: 'approved', note: 'Silakan ke bengkel Pasar Minggu' });
+    assert.equal(approved.code, 200);
+    assert.equal(pmAdmin.data.get(`${REQUESTS}/request-0001`).status, 'approved');
+});

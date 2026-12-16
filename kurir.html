@@ -1307,6 +1307,10 @@
             <fieldset id="service-form-fields">
                 <label for="service-vehicle" class="form-label">Kendaraan *</label>
                 <select id="service-vehicle" class="form-select mb-3" required><option value="">Pilih kendaraan</option></select>
+                <div id="service-manual-plate-wrap" class="mb-3" hidden>
+                    <label for="service-manual-plate" class="form-label">Nomor Polisi Kendaraan *</label>
+                    <input id="service-manual-plate" class="form-control text-uppercase" maxlength="30" placeholder="Contoh: B 1234 XYZ">
+                </div>
                 <label for="service-odometer" class="form-label">Kilometer odometer</label>
                 <input id="service-odometer" class="form-control mb-3" inputmode="decimal" maxlength="40" placeholder="Contoh: 45.000 km">
                 <label for="service-description" class="form-label">Keluhan / kerusakan *</label>
@@ -1879,10 +1883,19 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 
-<script src="js/fleet_service.js?v=20261117.1"></script>
+<script src="js/fleet_service.js?v=20261216.1"></script>
 
 <!-- App Controller Script -->
 <script>
+    function isCourierMobil(c) {
+        if (!c) return false;
+        const idStr = `${c.email || ''} ${c.name || ''} ${c.displayName || ''} ${c.canonicalId || ''}`;
+        if (/ari[\s._-]*hermansyah/i.test(idStr)) return true;
+        const vType = String(c.vehicleType || '').toLowerCase();
+        if (vType.includes('mobil') || vType.includes('car') || vType.includes('truk')) return true;
+        const role = String(c.role || '').toLowerCase();
+        return role.includes('driver') || role.includes('mobil') || role.includes('sopir') || role.includes('supir');
+    }
     // Master Fleet Identity Mapping (Berlaku untuk seluruh 22 akun Kurir & Driver secara live)
     const MASTER_COURIERS_LIST = [
         // Kurir Motor (12 Personil)
@@ -1988,7 +2001,10 @@
             }
         }
 
-        const fallbackName = emailPrefix ? (emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)) : 'Kurir';
+        const isAriHermansyah = /ari[\s._-]*hermansyah/i.test(`${cleanInput} ${emailPrefix}`);
+        const fallbackName = isAriHermansyah
+            ? 'Ari Hermansyah'
+            : (emailPrefix ? (emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)) : 'Kurir');
         return {
             id: cleanUid || emailPrefix || 'kurir',
             uid: cleanUid || emailPrefix || 'kurir',
@@ -1997,8 +2013,9 @@
             name: fallbackName,
             email: cleanInput,
             avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=FF471D&color=fff`,
-            role: 'Kurir Motor',
-            vehicleType: 'motor'
+            role: isAriHermansyah ? 'Driver Mobil' : 'Kurir Motor',
+            vehicleType: isAriHermansyah ? 'mobil' : 'motor',
+            ...(isAriHermansyah ? { branchId: 'pasar_minggu' } : {})
         };
     }
 
@@ -2714,7 +2731,7 @@
                         const isPendingReported = !isDone && (dest.status === 'pending_approval' || dest.status === 'klien_tutup' || !!pendingReasonVal);
                         const assignmentDate = t.assignedAt || t.date;
                         const dateIso = assignmentDate?.toDate ? assignmentDate.toDate().toISOString() : (assignmentDate?.seconds ? new Date(assignmentDate.seconds * 1000).toISOString() : (assignmentDate || t.createdAt || new Date().toISOString()));
-                        const isKurirMotor = !currentCourier.role || currentCourier.role.includes('Motor') || currentCourier.vehicleType === 'motor';
+                        const isKurirMotor = !isCourierMobil(currentCourier);
 
                         freshList.push({
                             id: subId,
@@ -2842,7 +2859,7 @@
 
                     const existing = masterShipments.find(s => s.id === subId);
                     if (!existing) {
-                        const isKurirMotor = !currentCourier.role || currentCourier.role.includes('Motor') || currentCourier.vehicleType === 'motor';
+                        const isKurirMotor = !isCourierMobil(currentCourier);
                         const isDone = (dest.status === 'done' || dest.status === 'completed' || t.status === 'completed' || t.status === 'done');
                         const pendingReasonVal = dest.pendingReason || (dests.length === 1 ? t.pendingReason : '') || '';
                         const pendingPhotoVal = dest.pendingProofPhotoUrl || (dests.length === 1 ? t.pendingProofPhotoUrl : '') || '';
@@ -3173,8 +3190,14 @@
             if (rawCourierType) {
                 currentCourier.courierType = rawCourierType;
             }
-            const rawVehicle = uData.vehicleType || uData.vehicle;
-            if (rawVehicle) {
+            const rawVehicle = String(uData.vehicleType || uData.vehicle || '').toLowerCase().trim();
+            const rawRole = String(uData.role || '').toLowerCase().trim();
+            const isAri = /ari[\s._-]*hermansyah/i.test(`${uData.email || ''} ${uData.name || ''} ${currentCourier.email || ''} ${currentCourier.name || ''}`);
+            const isMobil = isAri || rawVehicle.includes('mobil') || rawVehicle.includes('car') || rawVehicle.includes('truk') || rawRole === 'driver' || rawRole === 'sopir' || rawRole === 'supir';
+            if (isMobil) {
+                currentCourier.vehicleType = 'mobil';
+                currentCourier.role = 'Driver Mobil';
+            } else if (rawVehicle) {
                 currentCourier.vehicleType = rawVehicle;
             }
             applyCourierProfile();
@@ -3511,7 +3534,7 @@
         }
         if (nameEl) nameEl.innerText = `${currentCourier.name} 👋`;
 
-        const isKurirMotor = !currentCourier.role || currentCourier.role.includes('Motor') || currentCourier.vehicleType === 'motor';
+        const isKurirMotor = !isCourierMobil(currentCourier);
         const navShipmentsIcon = document.getElementById('nav-shipments-icon');
         if (navShipmentsIcon) {
             navShipmentsIcon.innerText = isKurirMotor ? '🛵' : '🚚';
@@ -3663,8 +3686,8 @@
             statusLabel = 'Pending • Tutup';
         }
 
-        const isKurirMotor = !currentCourier.role || currentCourier.role.includes('Motor') || currentCourier.vehicleType === 'motor';
-        const displayVehicleIcon = isKurirMotor ? '🛵' : (s.vehicleIcon || '🚚');
+        const isKurirMotor = !isCourierMobil(currentCourier);
+        const displayVehicleIcon = isKurirMotor ? '🛵' : '🚚';
 
         const isHistory = isHistoryView || isShipmentHistory(s);
         const historyTagHtml = isHistory ? `
@@ -4637,7 +4660,7 @@
                 destination:dest.locationName || trip.customer || '-', address:dest.address || trip.address || '-',
                 latitude:dest.latitude, longitude:dest.longitude, lat:dest.lat, lng:dest.lng,
                 locationNeedsReview:!!dest.locationNeedsReview,
-                vehicleIcon:currentCourier?.vehicleType === 'mobil' ? '🚚' : '🛵'
+                vehicleIcon:isCourierMobil(currentCourier) ? '🚚' : '🛵'
             });
 
         } catch (err) {

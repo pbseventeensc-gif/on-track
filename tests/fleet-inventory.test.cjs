@@ -134,3 +134,48 @@ test('invalid edits are rejected without creating an extra record', () => {
     assert.equal(api.getStoredFleet()[0].service_history.length, 1);
     assert.equal(api.getStoredFleet()[0].service_history[0].replaced_items, original.replaced_items);
 });
+
+test('Pasar Minggu fleet inventory starts empty and is restricted strictly to adminpasming@gmail.com', () => {
+    const storage = new Map();
+    const fields = new Map();
+    const field = id => {
+        if (!fields.has(id)) fields.set(id, {
+            value: '', style: {}, innerHTML: '', attributes: {},
+            setAttribute(key, value) { this.attributes[key] = value; },
+            removeAttribute(key) { delete this.attributes[key]; }
+        });
+        return fields.get(id);
+    };
+    field('view-fleet-inventory').querySelectorAll = () => [];
+    const context = vm.createContext({
+        window: {
+            currentUserRole: 'admin_pasar_minggu',
+            currentUserEmail: 'adminpasming@gmail.com',
+            PasarMingguScope: require('../js/pasar_minggu_scope.js')
+        },
+        console: { log(){}, warn(){}, error(){} },
+        document: { getElementById: field, addEventListener(){} },
+        localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+        bootstrap: { Modal: { getOrCreateInstance: () => ({ show(){} }) } },
+        alert: () => {}
+    });
+    vm.runInContext(fs.readFileSync('js/fleet_vehicles.js', 'utf8'), context);
+    const api = context.window.fleetModule;
+
+    // 1. Starts empty for adminpasming@gmail.com and uses isolated storage key
+    const initial = api.getStoredFleet();
+    assert.equal(initial.length, 0);
+    assert.equal(storage.get('wtrack_fleet_vehicles_pasar_minggu_v1'), '[]');
+    assert.equal(storage.get('wtrack_fleet_vehicles_v6'), undefined);
+
+    api.renderFleetInventoryView();
+    assert.equal(field('fleet-stat-total').innerText, 0);
+    assert.match(field('fleet-table-body').innerHTML, /Belum ada kendaraan armada di Cabang Pasar Minggu/);
+
+    // 2. Other Pasar Minggu admins are denied access
+    context.window.currentUserEmail = 'adminfinance@gmail.com';
+    context.window.currentUserRole = 'admin_pasar_minggu_faktur';
+    assert.throws(() => api.getStoredFleet(), /403 Forbidden/);
+    api.renderFleetInventoryView();
+    assert.match(field('view-fleet-inventory').innerHTML, /403 - Akses Dibatasi/);
+});
