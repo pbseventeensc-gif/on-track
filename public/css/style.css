@@ -735,11 +735,18 @@ body {
 .sidebar-nav .sidebar-group-header .ua-icon.chevron-icon {
     width: 14px;
     height: 14px;
-    color: #94A3B8 !important;
+    color: #64748B !important;
 }
 .sidebar-nav .sidebar-group-header:hover .ua-icon.chevron-icon,
 .sidebar-accordion-group.open .sidebar-group-header .ua-icon.chevron-icon {
-    color: #ffffff !important;
+    color: #18181B !important;
+}
+body.dark-theme .sidebar-nav .sidebar-group-header .ua-icon.chevron-icon {
+    color: #94A3B8 !important;
+}
+body.dark-theme .sidebar-nav .sidebar-group-header:hover .ua-icon.chevron-icon,
+body.dark-theme .sidebar-accordion-group.open .sidebar-group-header .ua-icon.chevron-icon {
+    color: #F3F4F6 !important;
 }
 .ua-icon.accent,
 .ua-icon.accent-amber,

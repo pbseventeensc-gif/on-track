@@ -345,7 +345,7 @@
     </script>
 
     <!-- Custom CSS Styles -->
-    <link rel="stylesheet" href="/css/style.css?v=20261216.3">
+    <link rel="stylesheet" href="/css/style.css?v=20261216.4">
     <link rel="stylesheet" href="/css/material_master.css?v=20261117.2">
     <link rel="stylesheet" href="/css/machine_master.css?v=20261117.2">
     <link rel="stylesheet" href="/css/production/production.css?v=20261117.2">
@@ -692,7 +692,18 @@
         .sidebar-sub-items {
             display: none;
             position: relative !important;
-            padding: 3px 2px 6px 32px !important;
+            padding: 4px 2px 6px 32px !important;
+        }
+        .sidebar-sub-items::before {
+            content: "";
+            position: absolute;
+            left: 17px;
+            top: 0;
+            bottom: 18px;
+            width: 1.5px;
+            background: #CBD5E1;
+            border-radius: 1px;
+            pointer-events: none;
         }
         .sub-nav-item {
             position: relative !important;
@@ -719,18 +730,20 @@
         .sidebar-sub-items > .sub-nav-item::before {
             content: "";
             position: absolute;
-            left: -14px;
-            top: -50%;
-            width: 12px;
-            height: calc(100% + 2px);
-            border-left: 1.25px solid #E4E4E7;
-            border-bottom: 1.25px solid #E4E4E7;
-            border-bottom-left-radius: 7px;
+            left: -15px;
+            top: -2px;
+            width: 13px;
+            height: calc(50% + 3px);
+            border-left: 1.5px solid #CBD5E1;
+            border-bottom: 1.5px solid #CBD5E1;
+            border-bottom-left-radius: 8px;
             pointer-events: none;
+            transition: border-color 0.15s ease;
         }
-        .sidebar-sub-items > .sub-nav-item:first-child::before {
-            top: -3px;
-            height: calc(50% + 4px);
+        .sidebar-sub-items > .sub-nav-item:hover::before,
+        .sidebar-sub-items > .sub-nav-item.active::before {
+            border-left-color: #64748B;
+            border-bottom-color: #64748B;
         }
         .sub-nav-item i.sub-icon,
         .sub-nav-item .ua-icon.sub-icon,
@@ -1231,13 +1244,23 @@
             background: #1F2937 !important;
             color: #FFFFFF !important;
         }
+        body.dark-theme .sidebar-sub-items::before {
+            background: #3B4963 !important;
+        }
         body.dark-theme .sidebar-sub-items > .sub-nav-item::before {
-            border-color: #273244 !important;
+            border-left-color: #3B4963 !important;
+            border-bottom-color: #3B4963 !important;
+        }
+        body.dark-theme .sidebar-sub-items > .sub-nav-item:hover::before,
+        body.dark-theme .sidebar-sub-items > .sub-nav-item.active::before {
+            border-left-color: #94A3B8 !important;
+            border-bottom-color: #94A3B8 !important;
         }
         body.dark-theme .sidebar-group-header .chevron-icon {
             color: #94A3B8 !important;
         }
-        body.dark-theme .sidebar-accordion-group.open .chevron-icon {
+        body.dark-theme .sidebar-accordion-group.open .chevron-icon,
+        body.dark-theme .sidebar-accordion-group.open .sidebar-group-header .ua-icon.chevron-icon {
             color: #F3F4F6 !important;
         }
         body.dark-theme .sidebar.collapsed .sidebar-accordion-group.open .sidebar-group-header,
