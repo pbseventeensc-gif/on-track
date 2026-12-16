@@ -1058,6 +1058,61 @@
             border-color: var(--primary);
             color: var(--primary);
         }
+        .btn-upload-option.is-disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        .sj-multi-preview-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .sj-multi-thumb-item {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+        }
+        .sj-multi-thumb-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .sj-multi-thumb-num {
+            position: absolute;
+            left: 4px;
+            bottom: 4px;
+            background: rgba(15, 23, 42, 0.78);
+            color: #fff;
+            font-size: 0.65rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 999px;
+            line-height: 1.3;
+        }
+        .sj-multi-thumb-remove {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(239, 68, 68, 0.92);
+            color: #fff;
+            font-size: 0.85rem;
+            font-weight: 700;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+        }
 
         /* ======================================================== */
         /* BOTTOM NAVIGATION BAR                                   */
@@ -1451,20 +1506,25 @@
 
                     <!-- 1. Foto Surat Jalan: Kamera + Galeri -->
                     <div class="upload-picker-box" id="box-upload-sj">
-                        <label id="upload-modal-sj-photo-label" class="extra-small fw-extrabold text-dark text-uppercase d-block mb-2">
-                            <i class="bi bi-file-earmark-text text-primary me-1"></i> 1. Foto Surat Jalan (Bertanda Tangan)
-                        </label>
+                        <div class="d-flex align-items-center justify-content-center gap-1 mb-2 flex-wrap">
+                            <label id="upload-modal-sj-photo-label" class="extra-small fw-extrabold text-dark text-uppercase m-0">
+                                <i class="bi bi-file-earmark-text text-primary me-1"></i> 1. Foto Surat Jalan (Bertanda Tangan)
+                            </label>
+                            <span id="upload-sj-count-badge" class="badge bg-primary-subtle text-primary d-none" style="font-size:0.7rem;">0/5</span>
+                        </div>
+                        <div id="upload-sj-multi-hint" class="extra-small text-muted mb-2 d-none">Foto SJ disimpan dulu di HP (maks 5). Semua foto baru diunggah ke cloud saat klik <strong>Konfirmasi Pengantaran</strong>.</div>
                         <img id="preview-img-sj" class="upload-preview-thumb" alt="Preview SJ">
+                        <div id="preview-grid-sj" class="sj-multi-preview-grid d-none"></div>
                         <div class="d-flex gap-2 justify-content-center">
                             <!-- Tombol Kamera Handphone -->
-                            <button type="button" class="btn-upload-option" onclick="openCameraCapture('preview-img-sj', 'box-upload-sj', 'input-camera-sj')">
+                            <button type="button" id="btn-camera-sj" class="btn-upload-option" onclick="openCameraCapture('preview-img-sj', 'box-upload-sj', 'input-camera-sj')">
                                 <i class="bi bi-camera-fill text-primary"></i> Kamera
                             </button>
                             <input type="file" id="input-camera-sj" accept="image/*" capture="environment" class="d-none" onchange="handleImageSelection(event, 'preview-img-sj', 'box-upload-sj')">
                             <!-- Tombol Galeri HP -->
-                            <label class="btn-upload-option m-0">
+                            <label id="btn-gallery-sj" class="btn-upload-option m-0">
                                 <i class="bi bi-image text-success"></i> Galeri HP
-                                <input type="file" accept="image/*" class="d-none" onchange="handleImageSelection(event, 'preview-img-sj', 'box-upload-sj')">
+                                <input type="file" id="input-gallery-sj" accept="image/*" class="d-none" onchange="handleImageSelection(event, 'preview-img-sj', 'box-upload-sj')">
                             </label>
                         </div>
                     </div>
@@ -1812,6 +1872,7 @@
                 </div>
                 <div class="modal-body p-3 text-center">
                     <img id="photoLightboxImg" src="" class="img-fluid rounded-3 shadow" style="max-height: 65vh; width: 100%; object-fit: contain; background: #111;" alt="Foto Bukti">
+                    <div id="photoLightboxThumbs" class="d-none justify-content-center gap-2 flex-wrap mt-2"></div>
                 </div>
                 <div class="modal-footer border-0 pt-0 px-3 pb-3 justify-content-center">
                     <button type="button" class="btn btn-light btn-sm rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Tutup Preview</button>
@@ -2768,7 +2829,16 @@
                             locationNeedsReview: !!dest.locationNeedsReview,
                             region: dest.region || t.region || '',
                             proofPhotoUrl: (dest.proofPhotoItems && dest.proofPhotoItems[0]) || dest.proofPhotoUrl || (dests.length === 1 ? t.proofPhotoUrl : '') || '',
-                            proofSJUrl: dest.proofPhotoSj || dest.proofSJUrl || (dests.length === 1 ? t.proofPhotoSj || t.proofSJUrl : '') || ''
+                            proofSJUrls: (() => {
+                                const rawItems = Array.isArray(dest.proofPhotoSjItems) ? dest.proofPhotoSjItems : [];
+                                const rawStr = dest.proofPhotoSj || dest.proofSJUrl || (dests.length === 1 ? t.proofPhotoSj || t.proofSJUrl : '') || '';
+                                return splitCourierProofUrls(rawItems.length ? rawItems : rawStr);
+                            })(),
+                            proofSJUrl: (() => {
+                                const rawItems = Array.isArray(dest.proofPhotoSjItems) ? dest.proofPhotoSjItems : [];
+                                const rawStr = dest.proofPhotoSj || dest.proofSJUrl || (dests.length === 1 ? t.proofPhotoSj || t.proofSJUrl : '') || '';
+                                return splitCourierProofUrls(rawItems.length ? rawItems : rawStr).join(',');
+                            })()
                         });
                     });
                 });
@@ -2899,7 +2969,8 @@
                             locationNeedsReview: !!dest.locationNeedsReview,
                             region: dest.region || t.region || '',
                             proofPhotoUrl: dest.proofPhotoUrl || '',
-                            proofSJUrl: dest.proofSJUrl || dest.proofPhotoSj || ''
+                            proofSJUrls: splitCourierProofUrls(Array.isArray(dest.proofPhotoSjItems) && dest.proofPhotoSjItems.length ? dest.proofPhotoSjItems : (dest.proofSJUrl || dest.proofPhotoSj || '')),
+                            proofSJUrl: splitCourierProofUrls(Array.isArray(dest.proofPhotoSjItems) && dest.proofPhotoSjItems.length ? dest.proofPhotoSjItems : (dest.proofSJUrl || dest.proofPhotoSj || '')).join(',')
                         });
                     }
                 });
@@ -3491,7 +3562,8 @@
             imgUrl = s.pendingProofPhotoUrl || '';
             title = `Bukti Pending (${s.pendingReason || 'Toko Tutup'}) - ${s.noSJ}`;
         } else if (type === 'sj') {
-            imgUrl = s.proofSJUrl || s.proofPhotoUrl;
+            const sjList = splitCourierProofUrls(s.proofSJUrls || s.proofSJUrl);
+            imgUrl = sjList.length > 0 ? sjList : (s.proofSJUrl || s.proofPhotoUrl);
             title = `Bukti Surat Jalan - ${s.noSJ}`;
         } else {
             imgUrl = s.proofPhotoUrl || s.proofSJUrl;
@@ -3501,10 +3573,39 @@
     }
 
     function openPhotoLightbox(url, title) {
+        const urls = splitCourierProofUrls(url);
         const img = document.getElementById('photoLightboxImg');
         const tit = document.getElementById('photoLightboxTitle');
-        if (img) img.src = url;
-        if (tit) tit.innerText = title || 'Bukti Pengantaran';
+        const thumbsEl = document.getElementById('photoLightboxThumbs');
+        const baseTitle = title || 'Bukti Pengantaran';
+        const setActive = (idx) => {
+            const activeUrl = urls[idx] || (typeof url === 'string' ? url : '');
+            if (img) img.src = activeUrl;
+            if (tit) tit.innerText = urls.length > 1 ? `${baseTitle} (${idx + 1}/${urls.length})` : baseTitle;
+            if (thumbsEl && urls.length > 1) {
+                thumbsEl.querySelectorAll('img').forEach((el, i) => {
+                    el.style.border = i === idx ? '2px solid #3B82F6' : '2px solid transparent';
+                    el.style.opacity = i === idx ? '1' : '0.55';
+                });
+            }
+        };
+        if (thumbsEl) {
+            if (urls.length > 1) {
+                thumbsEl.classList.remove('d-none');
+                thumbsEl.classList.add('d-flex');
+                thumbsEl.innerHTML = urls.map((u, i) => `
+                    <img src="${u}" data-lb-idx="${i}" class="rounded-2" style="width:44px;height:44px;object-fit:cover;cursor:pointer;border:2px solid transparent;opacity:0.55;" alt="Foto #${i + 1}">
+                `).join('');
+                thumbsEl.querySelectorAll('img').forEach(el => {
+                    el.onclick = () => setActive(Number(el.dataset.lbIdx || 0));
+                });
+            } else {
+                thumbsEl.classList.add('d-none');
+                thumbsEl.classList.remove('d-flex');
+                thumbsEl.innerHTML = '';
+            }
+        }
+        setActive(0);
         const modalEl = document.getElementById('photoLightboxModal');
         if (modalEl) {
             const modal = new bootstrap.Modal(modalEl);
@@ -3723,11 +3824,13 @@
         }
 
         let proofPhotosHtml = '';
-        if (s.status === 'delivered' || s.proofPhotoUrl || s.proofSJUrl) {
+        const sjUrlList = splitCourierProofUrls(s.proofSJUrls || s.proofSJUrl);
+        if (s.status === 'delivered' || s.proofPhotoUrl || sjUrlList.length > 0) {
             const rawBarang = s.proofPhotoUrl || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200' viewBox='0 0 300 200'><rect width='300' height='200' fill='%23fff7ed' rx='10'/><rect x='15' y='15' width='270' height='170' fill='none' stroke='%23fed7aa' stroke-width='2' stroke-dasharray='4,4' rx='6'/><text x='50%25' y='42%25' font-family='sans-serif' font-size='15' font-weight='bold' fill='%23ff471d' text-anchor='middle'>FISIK CETAKAN</text><text x='50%25' y='66%25' font-family='sans-serif' font-size='13' fill='%23f97316' font-weight='bold' text-anchor='middle'>✓ Diterima Lengkap</text></svg>";
-            const rawSJ = s.proofSJUrl || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200' viewBox='0 0 300 200'><rect width='300' height='200' fill='%23f1f5f9' rx='10'/><rect x='15' y='15' width='270' height='170' fill='none' stroke='%23cbd5e1' stroke-width='2' stroke-dasharray='4,4' rx='6'/><text x='50%25' y='42%25' font-family='sans-serif' font-size='15' font-weight='bold' fill='%230f172a' text-anchor='middle'>" + encodeURIComponent(s.noSJ || 'SURAT JALAN') + "</text><text x='50%25' y='66%25' font-family='sans-serif' font-size='13' fill='%2310b981' font-weight='bold' text-anchor='middle'>✓ TERTANDA &amp; STEMPEL</text></svg>";
+            const rawSJ = sjUrlList[0] || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200' viewBox='0 0 300 200'><rect width='300' height='200' fill='%23f1f5f9' rx='10'/><rect x='15' y='15' width='270' height='170' fill='none' stroke='%23cbd5e1' stroke-width='2' stroke-dasharray='4,4' rx='6'/><text x='50%25' y='42%25' font-family='sans-serif' font-size='15' font-weight='bold' fill='%230f172a' text-anchor='middle'>" + encodeURIComponent(s.noSJ || 'SURAT JALAN') + "</text><text x='50%25' y='66%25' font-family='sans-serif' font-size='13' fill='%2310b981' font-weight='bold' text-anchor='middle'>✓ TERTANDA &amp; STEMPEL</text></svg>";
             const finalBarang = String(rawBarang).replace(/"/g, '%27');
             const finalSJ = String(rawSJ).replace(/"/g, '%27');
+            const sjBadgeLabel = sjUrlList.length > 1 ? `Surat Jalan (${sjUrlList.length})` : 'Surat Jalan';
 
             proofPhotosHtml = `
                 <div class="proof-photos-section">
@@ -3742,7 +3845,7 @@
                         </div>
                         <div class="proof-photo-thumb-card" onclick="viewShipmentProof('${s.id}', 'sj')" title="Ketuk untuk perbesar">
                             <img src="${finalSJ}" alt="Foto Surat Jalan">
-                            <div class="proof-photo-badge"><i class="bi bi-file-earmark-check me-1"></i> Surat Jalan</div>
+                            <div class="proof-photo-badge"><i class="bi bi-file-earmark-check me-1"></i> ${sjBadgeLabel}</div>
                         </div>
                     </div>
                     <small class="text-muted extra-small d-block text-center mt-1"><i class="bi bi-zoom-in me-1"></i> Ketuk foto untuk memperbesar tampilan</small>
@@ -4749,6 +4852,10 @@
     let proofCameraFacing = 'environment';
 
     async function openCameraCapture(previewId, boxId, inputId) {
+        if (previewId && previewId.includes('sj') && activeSjPhotoLimit > 1 && currentSJPhotos.length >= activeSjPhotoLimit) {
+            showToast(`Maksimal ${activeSjPhotoLimit} foto Surat Jalan sudah tercapai.`);
+            return;
+        }
         const activeShipmentId = (previewId && previewId.includes('pending'))
             ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
             : currentUploadTripId;
@@ -5012,6 +5119,9 @@
         document.getElementById('upload-modal-sj-badge').value = noSJ && noSJ !== '-' ? noSJ.replace(/^#/, '') : '';
         document.getElementById('upload-modal-store-name').innerText = storeName;
         const uploadTarget = masterShipments.find(row => row.id === id);
+        activeSjPhotoLimit = getActiveSjPhotoLimit(uploadTarget);
+        const galleryInput = document.getElementById('input-gallery-sj');
+        if (galleryInput) galleryInput.multiple = activeSjPhotoLimit > 1;
         document.getElementById('upload-modal-sj-badge').readOnly = (uploadTarget?.sjLinks?.length || 0) > 1;
         const isFakturTask = uploadTarget?.taskType === 'tukar_faktur';
         const docLabelEl = document.getElementById('upload-modal-doc-label');
@@ -5025,8 +5135,12 @@
         }
         if (modalTitleEl) modalTitleEl.innerText = isFakturTask ? 'Selesaikan Tukar Faktur' : 'Selesaikan Pengantaran';
 
+        currentSJPhotos = [];
+        currentSJPhoto = '';
+        currentBarangPhoto = '';
         resetUploadBox('preview-img-sj', 'box-upload-sj');
         resetUploadBox('preview-img-barang', 'box-upload-barang');
+        renderSjPhotoPreviewList();
         document.querySelectorAll('#uploadCompleteModal input[type="file"]').forEach(input => { input.value = ''; });
 
         const modalEl = document.getElementById('uploadCompleteModal');
@@ -5212,8 +5326,121 @@
 
     let currentSJPhoto = '';
     let currentBarangPhoto = '';
+    const PASAR_MINGGU_MAX_SJ_PHOTOS = 5;
+    let currentSJPhotos = [];
+    let activeSjPhotoLimit = 1;
+
+    function splitCourierProofUrls(val) {
+        if (!val) return [];
+        const rawList = Array.isArray(val) ? val : [val];
+        const out = [];
+        rawList.forEach(item => {
+            if (typeof item !== 'string') return;
+            const trimmed = item.trim();
+            if (!trimmed) return;
+            const parts = trimmed.split(/,(?=\s*(?:https?:\/\/|data:))/);
+            parts.forEach(p => {
+                const clean = p.trim();
+                if (clean && !out.includes(clean)) out.push(clean);
+            });
+        });
+        return out;
+    }
+
+    function isPasarMingguCourierOrShipment(shipment = null) {
+        const candidates = [
+            shipment?.branchId,
+            typeof currentCourier !== 'undefined' ? currentCourier?.branchId : '',
+            shipment?.origin
+        ];
+        return candidates.some(v => {
+            const compact = String(v || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+            return compact === 'pasarminggu' || compact === 'pasming' || compact === 'wellenpasarminggu';
+        });
+    }
+
+    function getActiveSjPhotoLimit(shipment = null) {
+        return isPasarMingguCourierOrShipment(shipment) ? PASAR_MINGGU_MAX_SJ_PHOTOS : 1;
+    }
+
+    function renderSjPhotoPreviewList() {
+        const imgEl = document.getElementById('preview-img-sj');
+        const gridEl = document.getElementById('preview-grid-sj');
+        const boxEl = document.getElementById('box-upload-sj');
+        const badgeEl = document.getElementById('upload-sj-count-badge');
+        const hintEl = document.getElementById('upload-sj-multi-hint');
+        const camBtn = document.getElementById('btn-camera-sj');
+        const galBtn = document.getElementById('btn-gallery-sj');
+        const count = currentSJPhotos.length;
+        currentSJPhoto = currentSJPhotos[0] || '';
+
+        if (activeSjPhotoLimit <= 1) {
+            if (gridEl) { gridEl.classList.add('d-none'); gridEl.innerHTML = ''; }
+            if (badgeEl) badgeEl.classList.add('d-none');
+            if (hintEl) hintEl.classList.add('d-none');
+            if (imgEl) {
+                if (currentSJPhoto) {
+                    imgEl.src = currentSJPhoto;
+                    imgEl.style.display = 'block';
+                } else {
+                    imgEl.src = '';
+                    imgEl.style.display = 'none';
+                }
+            }
+            if (boxEl) boxEl.classList.toggle('has-preview', Boolean(currentSJPhoto));
+            if (camBtn) camBtn.classList.remove('is-disabled');
+            if (galBtn) galBtn.classList.remove('is-disabled');
+            return;
+        }
+
+        if (imgEl) { imgEl.src = ''; imgEl.style.display = 'none'; }
+        if (badgeEl) {
+            badgeEl.textContent = `${count}/${activeSjPhotoLimit}`;
+            badgeEl.classList.remove('d-none');
+        }
+        if (hintEl) hintEl.classList.remove('d-none');
+        if (gridEl) {
+            if (count > 0) {
+                gridEl.classList.remove('d-none');
+                gridEl.innerHTML = currentSJPhotos.map((src, idx) => `
+                    <div class="sj-multi-thumb-item">
+                        <img src="${src}" alt="SJ #${idx + 1}">
+                        <span class="sj-multi-thumb-num">#${idx + 1}</span>
+                        <button type="button" class="sj-multi-thumb-remove" onclick="removeCapturedSjPhoto(${idx})" title="Hapus foto SJ #${idx + 1}" aria-label="Hapus foto SJ #${idx + 1}">&times;</button>
+                    </div>
+                `).join('');
+            } else {
+                gridEl.classList.add('d-none');
+                gridEl.innerHTML = '';
+            }
+        }
+        if (boxEl) boxEl.classList.toggle('has-preview', count > 0);
+        const reachedLimit = count >= activeSjPhotoLimit;
+        if (camBtn) camBtn.classList.toggle('is-disabled', reachedLimit);
+        if (galBtn) galBtn.classList.toggle('is-disabled', reachedLimit);
+    }
+
+    function removeCapturedSjPhoto(idx) {
+        if (idx < 0 || idx >= currentSJPhotos.length) return;
+        currentSJPhotos.splice(idx, 1);
+        renderSjPhotoPreviewList();
+    }
 
     function applyCapturedPhotoDataUrl(dataUrl, previewId, boxId) {
+        if (previewId && previewId.includes('sj')) {
+            if (!dataUrl) return;
+            if (activeSjPhotoLimit > 1) {
+                if (currentSJPhotos.length >= activeSjPhotoLimit) {
+                    showToast(`Maksimal ${activeSjPhotoLimit} foto Surat Jalan sudah tercapai.`);
+                    return;
+                }
+                currentSJPhotos.push(dataUrl);
+            } else {
+                currentSJPhotos = [dataUrl];
+            }
+            renderSjPhotoPreviewList();
+            return;
+        }
         const imgEl = document.getElementById(previewId);
         const boxEl = document.getElementById(boxId);
         if (imgEl && boxEl) {
@@ -5221,9 +5448,7 @@
             imgEl.style.display = 'block';
             boxEl.classList.add('has-preview');
         }
-        if (previewId && previewId.includes('sj')) {
-            currentSJPhoto = dataUrl;
-        } else if (previewId && previewId.includes('pending')) {
+        if (previewId && previewId.includes('pending')) {
             currentPendingPhoto = dataUrl;
         } else {
             currentBarangPhoto = dataUrl;
@@ -5268,33 +5493,57 @@
     }
 
     async function handleImageSelection(event, previewId, boxId) {
-        const file = event.target.files && event.target.files[0];
-        if (file) {
-            const activeShipmentId = (previewId && previewId.includes('pending'))
-                ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
-                : currentUploadTripId;
-            let gpsCheck = null;
-            if (activeShipmentId) {
-                showToast("Memeriksa lokasi GPS…");
-                gpsCheck = await validateCourierPhotoRadius(activeShipmentId);
-                if (!gpsCheck.ok) {
-                    event.target.value = '';
-                    showProofSaveError(gpsCheck.error);
-                    return;
-                }
-                if (gpsCheck.skipped === 'no_coords' && !(typeof gpsConfig !== 'undefined' && gpsConfig?.coords) && typeof getFreshCourierPosition === 'function') {
-                    try {
-                        const pos = await getFreshCourierPosition();
-                        gpsCheck = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-                    } catch (_) {}
-                }
+        const selectedFiles = Array.from((event.target && event.target.files) || []);
+        if (selectedFiles.length === 0) return;
+
+        const isMultiSj = Boolean(previewId && previewId.includes('sj') && activeSjPhotoLimit > 1);
+        let filesToProcess = [selectedFiles[0]];
+        if (isMultiSj) {
+            const remaining = activeSjPhotoLimit - currentSJPhotos.length;
+            if (remaining <= 0) {
+                event.target.value = '';
+                showToast(`Maksimal ${activeSjPhotoLimit} foto Surat Jalan sudah tercapai.`);
+                return;
             }
-            showToast("Mengompresi foto...");
+            filesToProcess = selectedFiles.slice(0, remaining);
+            if (selectedFiles.length > remaining) {
+                showToast(`Maksimal ${activeSjPhotoLimit} foto SJ — hanya ${remaining} foto tambahan yang dimasukkan.`);
+            }
+        }
+
+        const activeShipmentId = (previewId && previewId.includes('pending'))
+            ? (typeof currentPendingTripId !== 'undefined' ? currentPendingTripId : currentUploadTripId)
+            : currentUploadTripId;
+        let gpsCheck = null;
+        if (activeShipmentId) {
+            showToast("Memeriksa lokasi GPS…");
+            gpsCheck = await validateCourierPhotoRadius(activeShipmentId);
+            if (!gpsCheck.ok) {
+                event.target.value = '';
+                showProofSaveError(gpsCheck.error);
+                return;
+            }
+            if (gpsCheck.skipped === 'no_coords' && !(typeof gpsConfig !== 'undefined' && gpsConfig?.coords) && typeof getFreshCourierPosition === 'function') {
+                try {
+                    const pos = await getFreshCourierPosition();
+                    gpsCheck = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                } catch (_) {}
+            }
+        }
+
+        const stampMeta = resolveProofPhotoStampMeta(activeShipmentId, gpsCheck);
+        const addStamp = shouldStampProofPhoto(previewId);
+        showToast(filesToProcess.length > 1 ? `Menyiapkan ${filesToProcess.length} foto SJ di HP...` : "Mengompresi foto...");
+        for (const file of filesToProcess) {
             const compressed = await compressImageFileToDataUrl(file, 1000, 0.65, {
-                addTimestamp: shouldStampProofPhoto(previewId),
-                ...resolveProofPhotoStampMeta(activeShipmentId, gpsCheck)
+                addTimestamp: addStamp,
+                ...stampMeta
             });
             applyCapturedPhotoDataUrl(compressed, previewId, boxId);
+        }
+        event.target.value = '';
+        if (isMultiSj) {
+            showToast(`📷 ${currentSJPhotos.length}/${activeSjPhotoLimit} foto SJ siap. Tekan Konfirmasi untuk unggah ke cloud.`);
         }
     }
 
@@ -5308,7 +5557,11 @@
         if (boxEl) {
             boxEl.classList.remove('has-preview');
         }
-        if (previewId && previewId.includes('sj')) currentSJPhoto = '';
+        if (previewId && previewId.includes('sj')) {
+            currentSJPhotos = [];
+            currentSJPhoto = '';
+            renderSjPhotoPreviewList();
+        }
         if (previewId && previewId.includes('barang')) currentBarangPhoto = '';
         if (previewId && previewId.includes('pending')) currentPendingPhoto = '';
     }
@@ -5316,7 +5569,9 @@
     // Req 12 & 13: Sinkronisasi Penuh Kurir <-> Dashboard Admin (Firestore & LocalStorage)
     async function submitParcelProof() {
 
-        const finalSJPhoto = currentSJPhoto;
+        const finalSJPhotos = currentSJPhotos.length > 0
+            ? [...currentSJPhotos]
+            : (currentSJPhoto ? [currentSJPhoto] : []);
         const finalBarangPhoto = currentBarangPhoto;
 
         if (!currentUploadTripId) return;
@@ -5337,7 +5592,7 @@
             return;
         }
         const target = {...storedTarget, noSJ: sjNumber ? '#' + sjNumber : '-'};
-        if (!finalSJPhoto && !finalBarangPhoto) { showProofSaveError('Unggah minimal satu foto bukti untuk pengiriman ini.'); return; }
+        if (finalSJPhotos.length === 0 && !finalBarangPhoto) { showProofSaveError('Unggah minimal satu foto bukti untuk pengiriman ini.'); return; }
         const status = document.getElementById('proof-save-status');
         if (status) { status.textContent = 'Memverifikasi jarak GPS dengan titik tujuan…'; status.className = 'small mb-2 text-muted'; }
         const radiusCheck = await validateCourierPhotoRadius(uploadShipmentId);
@@ -5346,23 +5601,54 @@
             return;
         }
         const delivery = {tripId: target.rootTripId || target.id, deliveryId: target.deliveryId || '', stopIndex: target.stopIndex || 1, sjNumber};
-        if (status) { status.textContent = 'Menyimpan foto dan status pengiriman…'; status.className = 'small mb-2 text-muted'; }
+
+        const sjToUpload = finalSJPhotos.filter(u => u && !u.startsWith('data:image/svg'));
+        const barangToUpload = (finalBarangPhoto && !finalBarangPhoto.startsWith('data:image/svg')) ? finalBarangPhoto : '';
+        const totalToUpload = sjToUpload.length + (barangToUpload ? 1 : 0);
+        if (status) {
+            status.textContent = totalToUpload > 1
+                ? `Mengunggah ${totalToUpload} foto ke cloud…`
+                : 'Menyimpan foto dan status pengiriman…';
+            status.className = 'small mb-2 text-muted';
+        }
 
         const btnSubmit = document.querySelector('#uploadCompleteModal .btn-brand-primary');
         const originalBtnHtml = btnSubmit ? btnSubmit.innerHTML : 'Konfirmasi Pengantaran';
         if (btnSubmit) {
             btnSubmit.disabled = true;
-            btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Menyimpan Bukti ke Cloud...';
+            btnSubmit.innerHTML = totalToUpload > 1
+                ? `<span class="spinner-border spinner-border-sm me-2"></span>Mengunggah 0/${totalToUpload} Foto...`
+                : '<span class="spinner-border spinner-border-sm me-2"></span>Menyimpan Bukti ke Cloud...';
         }
 
-        let savedSJPhoto = target.proofSJUrl || '';
+        const existingSJPhotos = splitCourierProofUrls(target.proofSJUrls || target.proofSJUrl);
+        let savedSJPhotos = existingSJPhotos;
+        let savedSJPhoto = existingSJPhotos.join(',');
         let savedBarangPhoto = target.proofPhotoUrl || '';
         try {
-            if (finalSJPhoto && !finalSJPhoto.startsWith('data:image/svg')) {
-                savedSJPhoto = await uploadProofPhotoOnline(finalSJPhoto, 'proofs_sj', delivery);
+            let completedUploads = 0;
+            const trackUpload = async (promise) => {
+                const res = await promise;
+                completedUploads++;
+                if (totalToUpload > 1) {
+                    if (status) status.textContent = `Mengunggah ${completedUploads}/${totalToUpload} foto ke cloud…`;
+                    if (btnSubmit) btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Mengunggah ${completedUploads}/${totalToUpload} Foto...`;
+                }
+                return res;
+            };
+            const sjPromise = sjToUpload.length > 0
+                ? Promise.all(sjToUpload.map(photoUrl => trackUpload(uploadProofPhotoOnline(photoUrl, 'proofs_sj', delivery))))
+                : Promise.resolve([]);
+            const barangPromise = barangToUpload
+                ? trackUpload(uploadProofPhotoOnline(barangToUpload, 'proofs_item', delivery))
+                : Promise.resolve('');
+            const [uploadedSjUrls, uploadedBarangUrl] = await Promise.all([sjPromise, barangPromise]);
+            if (uploadedSjUrls.length > 0) {
+                savedSJPhotos = uploadedSjUrls.filter(Boolean);
+                savedSJPhoto = savedSJPhotos.join(',');
             }
-            if (finalBarangPhoto && !finalBarangPhoto.startsWith('data:image/svg')) {
-                savedBarangPhoto = await uploadProofPhotoOnline(finalBarangPhoto, 'proofs_item', delivery);
+            if (uploadedBarangUrl) {
+                savedBarangPhoto = uploadedBarangUrl;
             }
         } catch (uploadErr) {
             console.warn("Bukti foto gagal disimpan:", uploadErr);
@@ -5401,6 +5687,9 @@
                             const isCurrentTarget = idx === targetIndex;
 
                             if (isCurrentTarget) {
+                                const mergedSjItems = savedSJPhotos.length > 0
+                                    ? savedSJPhotos
+                                    : (Array.isArray(d.proofPhotoSjItems) ? d.proofPhotoSjItems : splitCourierProofUrls(d.proofPhotoSj));
                                 return {
                                     ...d,
                                     status: 'done',
@@ -5408,6 +5697,7 @@
                                     completedTime: firebase.firestore.Timestamp.now(),
                                     proofPhotoUrl: savedBarangPhoto || d.proofPhotoUrl || '',
                                     proofPhotoSj: savedSJPhoto || d.proofPhotoSj || '',
+                                    proofPhotoSjItems: mergedSjItems,
                                     proofPhotoItems: savedBarangPhoto ? [savedBarangPhoto] : (d.proofPhotoItems || [])
                                 };
                             }
@@ -5445,6 +5735,7 @@
             savedTarget.status = 'delivered';
             savedTarget.noSJ = target.noSJ;
             savedTarget.proofSJUrl = savedSJPhoto;
+            savedTarget.proofSJUrls = savedSJPhotos;
             savedTarget.proofPhotoUrl = savedBarangPhoto;
             savedTarget.completedAt = nowIso;
         }
@@ -5468,6 +5759,7 @@
                             destMatch.completedTime = nowIso;
                             destMatch.proofPhotoUrl = savedBarangPhoto;
                             destMatch.proofPhotoSj = savedSJPhoto;
+                            destMatch.proofPhotoSjItems = savedSJPhotos;
                         }
                         const allLocalDone = found.destinations.every(d => d.status === 'done' || d.status === 'completed');
                         if (allLocalDone) {

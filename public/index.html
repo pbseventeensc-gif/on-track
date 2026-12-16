@@ -345,7 +345,7 @@
     </script>
 
     <!-- Custom CSS Styles -->
-    <link rel="stylesheet" href="/css/style.css?v=20261215.1">
+    <link rel="stylesheet" href="/css/style.css?v=20261216.3">
     <link rel="stylesheet" href="/css/material_master.css?v=20261117.2">
     <link rel="stylesheet" href="/css/machine_master.css?v=20261117.2">
     <link rel="stylesheet" href="/css/production/production.css?v=20261117.2">
@@ -1156,6 +1156,243 @@
                 padding: 3px 6px;
                 font-size: 0.78rem;
             }
+        }
+
+        /* ======================================================== */
+        /* DARK MODE OVERRIDES (wins over inline light styles)      */
+        /* ======================================================== */
+        body.dark-theme {
+            background-color: #0B1120 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .main-panel,
+        body.dark-theme .content-scroll {
+            background-color: #0B1120 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .top-header {
+            background: #111827 !important;
+            border-bottom-color: #1F2937 !important;
+            color: #F3F4F6 !important;
+        }
+        body.dark-theme .action-btn {
+            background: #1A2234;
+            border-color: #263042;
+            color: #CBD5E1;
+        }
+        body.dark-theme .action-btn:hover {
+            background: #243044;
+            color: #FFFFFF;
+        }
+
+        /* Sidebar Dark Mode */
+        body.dark-theme .sidebar {
+            background: #111827 !important;
+            border-right-color: #1F2937 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .sidebar-search-input {
+            background: #1A2234 !important;
+            border-color: #263042 !important;
+            color: #F3F4F6 !important;
+        }
+        body.dark-theme .sidebar-search-input::placeholder {
+            color: #64748B !important;
+        }
+        body.dark-theme .sidebar-search-input:focus {
+            background: #0F172A !important;
+            border-color: #475569 !important;
+            box-shadow: 0 0 0 2px rgba(255, 71, 29, 0.2) !important;
+        }
+        body.dark-theme .sidebar-collapse-btn {
+            background: #1A2234 !important;
+            border-color: #263042 !important;
+        }
+        body.dark-theme .sidebar-collapse-btn:hover,
+        body.dark-theme .sidebar-collapsed-search-icon:hover {
+            background: #263042 !important;
+        }
+        body.dark-theme .nav-link-custom,
+        body.dark-theme .sidebar-group-header {
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .nav-link-custom:hover,
+        body.dark-theme .nav-link-custom.active,
+        body.dark-theme .sidebar-group-header:hover,
+        body.dark-theme .sidebar-accordion-group.open .sidebar-group-header {
+            background: #1F2937 !important;
+            color: #FFFFFF !important;
+        }
+        body.dark-theme .sub-nav-item {
+            color: #CBD5E1 !important;
+        }
+        body.dark-theme .sub-nav-item:hover,
+        body.dark-theme .sub-nav-item.active {
+            background: #1F2937 !important;
+            color: #FFFFFF !important;
+        }
+        body.dark-theme .sidebar-sub-items > .sub-nav-item::before {
+            border-color: #273244 !important;
+        }
+        body.dark-theme .sidebar-group-header .chevron-icon {
+            color: #94A3B8 !important;
+        }
+        body.dark-theme .sidebar-accordion-group.open .chevron-icon {
+            color: #F3F4F6 !important;
+        }
+        body.dark-theme .sidebar.collapsed .sidebar-accordion-group.open .sidebar-group-header,
+        body.dark-theme .sidebar.collapsed .nav-link-custom.active,
+        body.dark-theme .sidebar.collapsed .sidebar-group-header:hover {
+            background: #1F2937 !important;
+            border-color: #334155 !important;
+            color: #FFFFFF !important;
+        }
+        body.dark-theme .sidebar-footer {
+            background: #111827 !important;
+            border-top-color: #1F2937 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .sidebar-user-pill {
+            background: #1A2234 !important;
+            border-color: #263042 !important;
+        }
+        body.dark-theme .sidebar-user-pill:hover {
+            background: #243044 !important;
+            border-color: #334155 !important;
+        }
+        body.dark-theme .sidebar-footer #profile-name,
+        body.dark-theme .sidebar-footer .dark-mode-row {
+            color: #F3F4F6 !important;
+        }
+        body.dark-theme .dark-mode-text {
+            color: #CBD5E1 !important;
+        }
+        body.dark-theme .btn-sidebar-logout {
+            color: #94A3B8;
+        }
+        body.dark-theme .btn-sidebar-logout:hover {
+            background: rgba(239, 68, 68, 0.16) !important;
+            color: #F87171 !important;
+        }
+
+        /* Cards, Surfaces, Modals, Dropdowns */
+        body.dark-theme .stat-card,
+        body.dark-theme .card,
+        body.dark-theme .table-container,
+        body.dark-theme .tracking-card,
+        body.dark-theme .modal-content,
+        body.dark-theme .dropdown-menu,
+        body.dark-theme #notif-dropdown {
+            background-color: #111827 !important;
+            border-color: #263042 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .bg-white {
+            background-color: #111827 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .bg-light {
+            background-color: #1A2234 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .modal-header,
+        body.dark-theme .modal-footer,
+        body.dark-theme .card-header,
+        body.dark-theme .card-footer {
+            border-color: #263042 !important;
+            background-color: transparent !important;
+        }
+        body.dark-theme .btn-close {
+            filter: invert(1) grayscale(100%) brightness(200%);
+        }
+        body.dark-theme .border,
+        body.dark-theme .border-top,
+        body.dark-theme .border-bottom,
+        body.dark-theme .border-start,
+        body.dark-theme .border-end {
+            border-color: #263042 !important;
+        }
+
+        /* Typography & Stats */
+        body.dark-theme .stat-label,
+        body.dark-theme .stat-trend,
+        body.dark-theme .text-muted,
+        body.dark-theme .text-secondary {
+            color: #94A3B8 !important;
+        }
+        body.dark-theme .stat-value,
+        body.dark-theme .card-title,
+        body.dark-theme .text-dark,
+        body.dark-theme h1,
+        body.dark-theme h2,
+        body.dark-theme h3,
+        body.dark-theme h4,
+        body.dark-theme h5,
+        body.dark-theme h6 {
+            color: #F3F4F6 !important;
+        }
+
+        /* Tables */
+        body.dark-theme .table thead th,
+        body.dark-theme #recent-shipments-grid th {
+            background-color: #0F172A !important;
+            color: #94A3B8 !important;
+            border-color: #263042 !important;
+        }
+        body.dark-theme .table tbody td,
+        body.dark-theme #recent-shipments-grid td {
+            color: #E5E7EB !important;
+            border-color: #1F2937 !important;
+            background-color: transparent !important;
+        }
+        body.dark-theme .table tbody tr:hover td,
+        body.dark-theme #recent-shipments-grid tbody tr:hover td {
+            background-color: #1A2436 !important;
+        }
+
+        /* Inputs, Selects, Buttons */
+        body.dark-theme .search-input,
+        body.dark-theme .form-control,
+        body.dark-theme .form-select {
+            background-color: #0F172A !important;
+            color: #F3F4F6 !important;
+            border-color: #334155 !important;
+        }
+        body.dark-theme .search-input::placeholder,
+        body.dark-theme .form-control::placeholder {
+            color: #64748B !important;
+        }
+        body.dark-theme .btn-light,
+        body.dark-theme .btn-outline-secondary {
+            background-color: #1E293B !important;
+            border-color: #334155 !important;
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .btn-light:hover,
+        body.dark-theme .btn-outline-secondary:hover {
+            background-color: #293548 !important;
+            color: #FFFFFF !important;
+        }
+        body.dark-theme .btn-dark {
+            background: #1F2937 !important;
+            border-color: #374151 !important;
+            color: #F9FAFB !important;
+        }
+        body.dark-theme .btn-dark:hover {
+            background: #374151 !important;
+            border-color: #4B5563 !important;
+        }
+        body.dark-theme .wtrack-action-icon {
+            background: #1A2234;
+            border-color: #263042;
+            color: #CBD5E1;
+        }
+        body.dark-theme .progress-custom {
+            background: #1F2937;
+        }
+        body.dark-theme #login-screen .login-box {
+            background: #ffffff !important;
+            color: #111827 !important;
         }
     </style>
 </head>
@@ -3070,6 +3307,7 @@
                 <button type="button" class="btn-close-custom" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-0 text-center bg-black d-flex align-items-center justify-content-center flex-column" style="min-height: 320px; position: relative;">
+                <div id="modalPhotoCounter" class="position-absolute top-0 start-0 m-3 badge bg-dark bg-opacity-75 text-white d-none" style="z-index: 10; font-size: 0.75rem;"></div>
                 <img id="modalImg" src="" style="width: 100%; height: auto; max-height: 75vh; object-fit: contain; display: block; margin: 0 auto; image-rendering: high-quality;" alt="Bukti PoD">
                 <div id="modalThumbnails" class="d-flex gap-2 justify-content-center align-items-center p-2 bg-dark w-100" style="display:none !important; overflow-x: auto;"></div>
                 <div class="p-3 w-100" style="background: linear-gradient(transparent, rgba(0,0,0,0.8))">
@@ -3101,15 +3339,16 @@
 
                 <div class="mb-3">
                     <label class="extra-small fw-bold text-muted text-uppercase mb-2 d-block">1. Kategori Foto Bukti</label>
-                    <select id="upload-modal-category" class="form-select py-2 fw-semibold" style="border-radius: 10px;">
+                    <select id="upload-modal-category" class="form-select py-2 fw-semibold" style="border-radius: 10px;" onchange="updateManualUploadCategoryUi && updateManualUploadCategoryUi()">
                         <option value="sj">Foto Delivery Order (DO)</option>
                         <option value="item">Foto Barang / Fisik (Item)</option>
                     </select>
                 </div>
 
                 <div class="mb-3">
-                    <label class="extra-small fw-bold text-muted text-uppercase mb-2 d-block">2. Pilih File Foto Bukti (JPEG / PNG, Bisa >1)</label>
+                    <label id="upload-modal-file-label" class="extra-small fw-bold text-muted text-uppercase mb-2 d-block">2. Pilih File Foto Bukti (JPEG / PNG, Bisa &gt;1)</label>
                     <input type="file" id="upload-modal-file" accept="image/*" multiple class="form-control py-2" style="border-radius: 10px;">
+                    <div id="upload-modal-file-hint" class="extra-small text-muted mt-1 d-none"></div>
                 </div>
 
                 <div id="upload-modal-status" class="extra-small fw-bold text-primary mb-3"></div>
@@ -4037,17 +4276,17 @@
 <script src="js/maps_destination.js?v=20261114.1"></script>
 <script src="js/destination_search.js?v=20261114.1"></script>
 <script src="/js/kawan_lama_scope.js?v=20261208.2"></script>
-<script src="/js/pasar_minggu_scope.js?v=20261216.2"></script>
+<script src="/js/pasar_minggu_scope.js?v=20261216.3"></script>
 <script src="/js/maps.js?v=20261216.2"></script>
 <script src="js/fleet_service.js?v=20261216.1"></script>
 <script src="/js/fleet_vehicles.js?v=20261216.1"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261216.2"></script>
+<script src="/js/app.js?v=20261216.3"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>
-<script src="/js/courier_audit.js?v=20261209.1"></script>
+<script src="/js/courier_audit.js?v=20261216.3"></script>
 <script src="/js/custom_dropdown.js?v=20261118.2"></script>
 <script src="/js/vendor/qrcode.js?v=20261114.1"></script>
 <script src="/js/qr_print_dispatch.js?v=20261114.1"></script>

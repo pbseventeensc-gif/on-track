@@ -1238,6 +1238,29 @@ function toggleDarkMode() {
     if (el) {
         isDarkMode = el.checked;
         document.body.classList.toggle('dark-theme', isDarkMode);
+        document.documentElement.classList.toggle('dark-theme', isDarkMode);
+        try {
+            localStorage.setItem('wtrack_dark_mode', isDarkMode ? '1' : '0');
+        } catch (_) {}
+    }
+}
+
+function initDarkModePreference() {
+    let saved = false;
+    try {
+        saved = localStorage.getItem('wtrack_dark_mode') === '1';
+    } catch (_) {}
+    isDarkMode = saved;
+    if (document.body) document.body.classList.toggle('dark-theme', saved);
+    document.documentElement.classList.toggle('dark-theme', saved);
+    const el = document.getElementById('dark-mode-toggle');
+    if (el) el.checked = saved;
+}
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDarkModePreference);
+    } else {
+        initDarkModePreference();
     }
 }
 
@@ -1294,14 +1317,17 @@ window.safeSplitPhotoUrls = safeSplitPhotoUrls;
 function extractDestinationPhotos(d, t = null) {
     if (!d) d = {};
 
-    let explicitSj = '';
+    const explicitSjList = [];
+    const addExplicitSj = (val) => {
+        safeSplitPhotoUrls(val).forEach(u => {
+            if (u && !explicitSjList.includes(u)) explicitSjList.push(u);
+        });
+    };
+    if (d.proofPhotoSjItems) addExplicitSj(d.proofPhotoSjItems);
+    if (d.proofPhotoSj) addExplicitSj(d.proofPhotoSj);
+    if (d.proofSJUrl) addExplicitSj(d.proofSJUrl);
+
     let explicitItems = [];
-
-    if (d.proofPhotoSj) {
-        const sjList = safeSplitPhotoUrls(d.proofPhotoSj);
-        if (sjList.length > 0) explicitSj = sjList[0];
-    }
-
     if (d.proofPhotoItems) {
         explicitItems = safeSplitPhotoUrls(d.proofPhotoItems);
     }
@@ -1314,7 +1340,7 @@ function extractDestinationPhotos(d, t = null) {
         });
     };
 
-    if (explicitSj) addUrl(explicitSj);
+    if (explicitSjList.length > 0) addUrl(explicitSjList);
     if (explicitItems.length > 0) addUrl(explicitItems);
     if (d.proofPhotoUrl) addUrl(d.proofPhotoUrl);
     if (d.pendingProofPhotoUrl) addUrl(d.pendingProofPhotoUrl);
@@ -1331,20 +1357,24 @@ function extractDestinationPhotos(d, t = null) {
     // agar surat jalan bulk kantor tidak tercampur sebagai bukti pengiriman (PoD) per-toko.
 
     if (allUrls.length === 0) {
-        return { sjUrl: '', itemUrl: '', itemUrls: [], pendingUrl: '', allUrls: [] };
+        return { sjUrl: '', sjUrls: [], itemUrl: '', itemUrls: [], pendingUrl: '', allUrls: [] };
     }
 
-    let sjUrl = explicitSj || allUrls[0];
-    let itemUrls = explicitItems.length > 0 ? explicitItems : allUrls.filter(u => u !== sjUrl);
+    const sjUrls = explicitSjList.length > 0 ? explicitSjList : (allUrls[0] ? [allUrls[0]] : []);
+    const sjUrl = sjUrls.join(',');
+    let itemUrls = explicitItems.length > 0
+        ? explicitItems
+        : allUrls.filter(u => !sjUrls.includes(u));
 
     if (itemUrls.length === 0 && explicitItems.length > 0) {
         itemUrls = explicitItems;
-    } else if (itemUrls.length === 0 && sjUrl) {
-        itemUrls = [sjUrl];
+    } else if (itemUrls.length === 0 && explicitSjList.length === 0 && explicitItems.length === 0 && sjUrls.length > 0) {
+        itemUrls = [sjUrls[0]];
     }
 
     return {
         sjUrl: sjUrl,
+        sjUrls: sjUrls,
         itemUrl: itemUrls.join(','),
         itemUrls: itemUrls,
         pendingUrl: d.pendingProofPhotoUrl || '',
@@ -1456,11 +1486,21 @@ function openPoDModal(url) {
     const img = document.getElementById('modalImg');
     const btn = document.getElementById('downloadBtn');
     const thumbContainer = document.getElementById('modalThumbnails');
+    const counterEl = document.getElementById('modalPhotoCounter');
 
     function setActiveImage(idx) {
         const targetUrl = urls[idx];
         if (img) img.src = targetUrl;
         if (btn) btn.href = targetUrl;
+        if (counterEl) {
+            if (urls.length > 1) {
+                counterEl.textContent = `Foto ${idx + 1} / ${urls.length}`;
+                counterEl.classList.remove('d-none');
+            } else {
+                counterEl.textContent = '';
+                counterEl.classList.add('d-none');
+            }
+        }
 
         if (thumbContainer && urls.length > 1) {
             const thumbs = thumbContainer.querySelectorAll('img');
@@ -5134,26 +5174,17 @@ function openAuditSjModal(tripId) {
         if (trip.destinations) {
             trip.destinations.forEach((d, idx) => {
                 const locName = d.locationName || `Stop ${d.stopIndex || (idx + 1)}`;
-                if (d.proofPhotoSj) {
-                    const firstUrl = safeSplitPhotoUrls(d.proofPhotoSj)[0];
-                    if (firstUrl) {
-                        podSjItems.push({
-                            url: firstUrl,
-                            stopName: locName,
-                            stopIndex: d.stopIndex || (idx + 1),
-                            status: d.status
-                        });
-                    }
-                } else if (d.proofPhotoUrl) {
-                    const firstUrl = safeSplitPhotoUrls(d.proofPhotoUrl)[0];
-                    if (firstUrl) {
-                        podSjItems.push({
-                            url: firstUrl,
-                            stopName: locName,
-                            stopIndex: d.stopIndex || (idx + 1),
-                            status: d.status
-                        });
-                    }
+                const extracted = extractDestinationPhotos(d, trip);
+                const sjUrls = extracted.sjUrls && extracted.sjUrls.length > 0
+                    ? extracted.sjUrls
+                    : (d.proofPhotoUrl ? safeSplitPhotoUrls(d.proofPhotoUrl) : []);
+                if (sjUrls.length > 0) {
+                    podSjItems.push({
+                        urls: sjUrls,
+                        stopName: locName,
+                        stopIndex: d.stopIndex || (idx + 1),
+                        status: d.status
+                    });
                 }
             });
         }
@@ -5161,17 +5192,23 @@ function openAuditSjModal(tripId) {
         if (podSjItems.length === 0) {
             courierContainer.innerHTML = `<div class="text-muted extra-small py-5 text-center"><i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i> Belum ada foto POD Surat Jalan terkirim dari kurir.</div>`;
         } else {
-            courierContainer.innerHTML = podSjItems.map(p => `
-                <div class="card border rounded-3 p-2 bg-white shadow-2fs mb-2 text-start">
-                    <div class="d-flex align-items-center gap-3">
-                        <img src="${p.url}" onerror="this.onerror=null; this.src='https://placehold.co/100x100?text=Gambar+Rusak';" class="rounded-2 cursor-pointer border flex-shrink-0" style="width: 85px; height: 85px; object-fit: cover;" onclick="openPoDModal('${p.url}')" title="Klik untuk memperbesar">
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="fw-bold extra-small text-dark text-truncate">Stop #${p.stopIndex}: ${p.stopName}</div>
-                            <span class="badge bg-success text-white extra-small fw-bold mt-1" style="font-size:0.65rem;"><i class="bi bi-check-circle me-1"></i> Terkirim / POD Verified</span>
-                        </div>
+            courierContainer.innerHTML = podSjItems.map(p => {
+                const combined = p.urls.join(',');
+                const thumbsHtml = p.urls.map((u, uIdx) => `
+                    <div class="position-relative d-inline-block flex-shrink-0">
+                        <img src="${u}" onerror="this.onerror=null; this.src='https://placehold.co/100x100?text=Gambar+Rusak';" class="rounded-2 cursor-pointer border" style="width: 72px; height: 72px; object-fit: cover;" onclick="openPoDModal('${combined}')" title="Klik untuk memperbesar SJ #${uIdx + 1}">
+                        ${p.urls.length > 1 ? `<span class="position-absolute bottom-0 start-0 m-1 badge bg-dark bg-opacity-75 text-white" style="font-size:0.6rem;padding:2px 5px;">#${uIdx + 1}</span>` : ''}
                     </div>
-                </div>
-            `).join('');
+                `).join('');
+                return `
+                <div class="card border rounded-3 p-2 bg-white shadow-2fs mb-2 text-start">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="fw-bold extra-small text-dark text-truncate">Stop #${p.stopIndex}: ${p.stopName}</div>
+                        <span class="badge bg-success text-white extra-small fw-bold" style="font-size:0.65rem;"><i class="bi bi-check-circle me-1"></i> ${p.urls.length} SJ Verified</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">${thumbsHtml}</div>
+                </div>`;
+            }).join('');
         }
     }
 
@@ -5715,8 +5752,13 @@ function executeRenderRecentShipments(filter = null) {
                         vehiclePlate: d.vehiclePlate || t.vehiclePlate || '',
                         vehicleName: d.vehicleName || t.vehicleName || '',
                         eta: timeStr,
+                        branchId: (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function')
+                            ? window.PasarMingguScope.normalizeBranchId(t.branchId || d.branchId || 'pusat')
+                            : (t.branchId || d.branchId || 'pusat'),
                         proofSjUrl: photos.sjUrl,
+                        proofSjUrls: photos.sjUrls || safeSplitPhotoUrls(photos.sjUrl),
                         proofItemUrl: photos.itemUrl,
+                        proofItemUrls: photos.itemUrls || safeSplitPhotoUrls(photos.itemUrl),
                         proofUrl: d.proofPhotoUrl || photos.sjUrl || photos.itemUrl || '',
                         taskType: (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeTaskType === 'function') ? window.PasarMingguScope.normalizeTaskType(d.taskType || t) : (t.taskType || 'barang'),
                         fakturNote: d.fakturNote || t.fakturNote || ''
@@ -5814,39 +5856,74 @@ function executeRenderRecentShipments(filter = null) {
         const uploadBtn = canManage ? `<button class="btn btn-sm btn-link text-primary p-0 ms-1 text-decoration-none" onclick="openManualUploadModal('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')" title="Upload Foto PoD Manual Admin"><i class="bi bi-upload"></i></button>` : '';
 
         let podCellHtml = '';
-        const allPhotosList = [];
-        if (s.proofSjUrl) {
-            safeSplitPhotoUrls(s.proofSjUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
-        }
-        if (s.proofItemUrl) {
-            safeSplitPhotoUrls(s.proofItemUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
-        }
-        if (s.proofUrl) {
-            safeSplitPhotoUrls(s.proofUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+        const sjUrls = Array.isArray(s.proofSjUrls) && s.proofSjUrls.length > 0
+            ? s.proofSjUrls
+            : safeSplitPhotoUrls(s.proofSjUrl);
+        const itemUrls = Array.isArray(s.proofItemUrls) && s.proofItemUrls.length > 0
+            ? s.proofItemUrls
+            : safeSplitPhotoUrls(s.proofItemUrl);
+        const isPmRow = (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(typeof currentUserRole !== 'undefined' ? currentUserRole : '', typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : ''))
+            || Boolean(window.PasarMingguScope && typeof window.PasarMingguScope.isPasarMingguBranch === 'function' && window.PasarMingguScope.isPasarMingguBranch(s.branchId));
+
+        if (isPmRow || sjUrls.length > 1) {
+            const sjSlotHtml = sjUrls.length > 0 ? `
+                <div class="position-relative d-inline-block flex-shrink-0" style="width:42px;height:42px;">
+                    <img src="${escapeCourierText(sjUrls[0])}" alt="Surat Jalan (${sjUrls.length})" style="width:42px; height:42px; border-radius:8px; object-fit:cover; border:1px solid #93c5fd; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(sjUrls.join(','))}" title="Klik untuk melihat ${sjUrls.length} foto Surat Jalan">
+                    <span class="position-absolute bottom-0 end-0 badge rounded-pill ${sjUrls.length > 1 ? 'bg-primary' : 'bg-dark bg-opacity-75'} text-white" style="font-size:0.58rem;padding:2px 4px;transform:translate(18%,15%);border:1px solid #fff;">${sjUrls.length > 1 ? `SJ ${sjUrls.length}` : 'SJ'}</span>
+                </div>` : '';
+            const itemOnlyUrls = itemUrls.filter(u => !sjUrls.includes(u));
+            const fallbackItemUrl = itemOnlyUrls[0] || (sjUrls.length === 0 ? safeSplitPhotoUrls(s.proofUrl)[0] : '');
+            const itemSlotHtml = fallbackItemUrl ? `
+                <div class="position-relative d-inline-block flex-shrink-0" style="width:42px;height:42px;">
+                    <img src="${escapeCourierText(fallbackItemUrl)}" alt="Fisik Barang" style="width:42px; height:42px; border-radius:8px; object-fit:cover; border:1px solid #86efac; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(fallbackItemUrl)}" title="Klik untuk melihat foto fisik barang">
+                    <span class="position-absolute bottom-0 end-0 badge rounded-pill bg-success text-white" style="font-size:0.56rem;padding:2px 4px;transform:translate(18%,15%);border:1px solid #fff;">Brg</span>
+                </div>` : '';
+            if (sjSlotHtml || itemSlotHtml) {
+                podCellHtml = `
+                    <div class="d-inline-flex align-items-center gap-2">
+                        ${sjSlotHtml}
+                        ${itemSlotHtml}
+                        ${uploadBtn}
+                    </div>`;
+            }
+        } else {
+            const allPhotosList = [];
+            if (s.proofSjUrl) {
+                safeSplitPhotoUrls(s.proofSjUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+            }
+            if (s.proofItemUrl) {
+                safeSplitPhotoUrls(s.proofItemUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+            }
+            if (s.proofUrl) {
+                safeSplitPhotoUrls(s.proofUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+            }
+
+            if (allPhotosList.length > 0) {
+                const photoThumbnails = allPhotosList.map((url, index) => `
+                    <img src="${escapeCourierText(url)}" alt="Bukti foto ${index + 1}" style="width:40px; height:40px; min-width:40px; flex-shrink:0; border-radius:6px; object-fit:cover; border:1px solid #cbd5e1; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(url)}" title="Klik untuk perbesar bukti foto ${index + 1}">
+                `).join('');
+                podCellHtml = `
+                    <div class="d-inline-flex align-items-center gap-2">
+                        ${photoThumbnails}
+                        ${uploadBtn}
+                    </div>`;
+            }
         }
 
-        if (allPhotosList.length > 0) {
-            const allUrlsCombined = allPhotosList.join(',');
-            const photoThumbnails = allPhotosList.map((url, index) => `
-                <img src="${escapeCourierText(url)}" alt="Bukti foto ${index + 1}" style="width:40px; height:40px; min-width:40px; flex-shrink:0; border-radius:6px; object-fit:cover; border:1px solid #cbd5e1; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(url)}" title="Klik untuk perbesar bukti foto ${index + 1}">
-            `).join('');
-            podCellHtml = `
-                <div class="d-inline-flex align-items-center gap-2">
-                    ${photoThumbnails}
-                    ${uploadBtn}
-                </div>`;
-        } else if (s.pendingProofPhotoUrl) {
-            const pendImg = safeSplitPhotoUrls(s.pendingProofPhotoUrl)[0] || '';
-            podCellHtml = `
-                <div class="d-inline-flex align-items-center gap-1.5">
-                    ${pendImg ? `<img src="${pendImg}" alt="Tutup" style="width:28px; height:28px; border-radius:6px; object-fit:cover; border:1px solid #fca5a5; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Klik untuk perbesar">` : ''}
-                    <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-inline-flex align-items-center gap-1 shadow-2xs" style="font-size:0.72rem; border-radius:6px;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Lihat Foto Lokasi Tutup">
-                        <i class="bi bi-exclamation-triangle-fill"></i> Foto Tutup
-                    </button>
-                    ${uploadBtn}
-                </div>`;
-        } else {
-            podCellHtml = `<div class="d-inline-flex align-items-center">${uploadBtn}</div>`;
+        if (!podCellHtml) {
+            if (s.pendingProofPhotoUrl) {
+                const pendImg = safeSplitPhotoUrls(s.pendingProofPhotoUrl)[0] || '';
+                podCellHtml = `
+                    <div class="d-inline-flex align-items-center gap-1.5">
+                        ${pendImg ? `<img src="${pendImg}" alt="Tutup" style="width:28px; height:28px; border-radius:6px; object-fit:cover; border:1px solid #fca5a5; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Klik untuk perbesar">` : ''}
+                        <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-inline-flex align-items-center gap-1 shadow-2xs" style="font-size:0.72rem; border-radius:6px;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Lihat Foto Lokasi Tutup">
+                            <i class="bi bi-exclamation-triangle-fill"></i> Foto Tutup
+                        </button>
+                        ${uploadBtn}
+                    </div>`;
+            } else {
+                podCellHtml = `<div class="d-inline-flex align-items-center">${uploadBtn}</div>`;
+            }
         }
 
         let statusBadgeHtml = `<span class="badge-pill badge-${s.statusClass} fw-normal">${s.status}</span>`;
@@ -6078,6 +6155,68 @@ async function saveAdminChangedVehicle() {
 }
 window.saveAdminChangedVehicle = saveAdminChangedVehicle;
 
+function isPasarMingguManualUploadContext(tripId, stopIndex, locationName) {
+    const isPmAdmin = (typeof isPasarMingguAdmin === 'function')
+        && isPasarMingguAdmin(
+            typeof currentUserRole !== 'undefined' ? currentUserRole : '',
+            typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : ''
+        );
+    const tripMeta = Array.isArray(allCurrentTrips) ? allCurrentTrips.find(t => t.id === tripId || t.tripId === tripId) : null;
+    const isPmTrip = Boolean(
+        tripMeta && window.PasarMingguScope && typeof window.PasarMingguScope.isPasarMingguBranch === 'function'
+        && window.PasarMingguScope.isPasarMingguBranch(tripMeta.branchId)
+    );
+    let existingSjCount = 0;
+    if (tripMeta && Array.isArray(tripMeta.destinations)) {
+        const idx = (typeof DeliveryIdentity !== 'undefined')
+            ? DeliveryIdentity.destinationIndex(tripMeta.destinations, { stopIndex, destination: locationName })
+            : -1;
+        const dest = idx >= 0 ? tripMeta.destinations[idx] : tripMeta.destinations.find(d => Number(d.stopIndex) === Number(stopIndex));
+        if (dest) {
+            existingSjCount = extractDestinationPhotos(dest, tripMeta).sjUrls.length;
+        }
+    }
+    return { isPmUpload: isPmAdmin || isPmTrip, existingSjCount };
+}
+
+function updateManualUploadCategoryUi() {
+    const tripId = document.getElementById('upload-modal-trip-id')?.value || '';
+    const stopIndex = parseInt(document.getElementById('upload-modal-stop-index')?.value || '0', 10);
+    const locationName = document.getElementById('upload-modal-location-name')?.innerText || '';
+    const category = document.getElementById('upload-modal-category')?.value || 'sj';
+    const fileEl = document.getElementById('upload-modal-file');
+    const labelEl = document.getElementById('upload-modal-file-label');
+    const hintEl = document.getElementById('upload-modal-file-hint');
+    const { isPmUpload, existingSjCount } = isPasarMingguManualUploadContext(tripId, stopIndex, locationName);
+
+    if (!isPmUpload) {
+        if (fileEl) fileEl.multiple = true;
+        if (labelEl) labelEl.textContent = '2. Pilih File Foto Bukti (JPEG / PNG, Bisa >1)';
+        if (hintEl) { hintEl.textContent = ''; hintEl.classList.add('d-none'); }
+        return;
+    }
+
+    if (category === 'item') {
+        if (fileEl) {
+            fileEl.multiple = false;
+            fileEl.value = '';
+        }
+        if (labelEl) labelEl.textContent = '2. Pilih File Foto Barang (Maksimal 1 Foto)';
+        if (hintEl) {
+            hintEl.textContent = 'Pasar Minggu: Foto fisik barang maksimal 1 foto.';
+            hintEl.classList.remove('d-none');
+        }
+    } else {
+        if (fileEl) fileEl.multiple = true;
+        if (labelEl) labelEl.textContent = '2. Pilih File Foto Surat Jalan (Maksimal 5 Foto)';
+        if (hintEl) {
+            hintEl.textContent = `Pasar Minggu: Maksimal 5 foto Surat Jalan (saat ini ${existingSjCount}/5).`;
+            hintEl.classList.remove('d-none');
+        }
+    }
+}
+window.updateManualUploadCategoryUi = updateManualUploadCategoryUi;
+
 function openManualUploadModal(tripId, stopIndex, locationName) {
     const tripIdEl = document.getElementById('upload-modal-trip-id');
     const stopIdxEl = document.getElementById('upload-modal-stop-index');
@@ -6092,6 +6231,7 @@ function openManualUploadModal(tripId, stopIndex, locationName) {
     if (categoryEl) categoryEl.value = "sj";
     if (fileEl) fileEl.value = "";
     if (statusEl) statusEl.innerText = "";
+    updateManualUploadCategoryUi();
 
     const modalEl = document.getElementById('manualUploadModal');
     if (modalEl && typeof bootstrap !== 'undefined') {
@@ -6111,6 +6251,14 @@ async function submitManualUploadPhoto() {
 
     const fileList = Array.from(files);
     const totalFiles = fileList.length;
+    const modalLocNameForCheck = document.getElementById('upload-modal-location-name')?.innerText || '';
+    const { isPmUpload, existingSjCount } = isPasarMingguManualUploadContext(tripId, stopIndex, modalLocNameForCheck);
+    if (isPmUpload && category === 'item' && totalFiles > 1) {
+        return alert("Pasar Minggu: Foto fisik barang maksimal 1 foto.");
+    }
+    if (isPmUpload && category === 'sj' && (existingSjCount + totalFiles) > 5) {
+        return alert(`Pasar Minggu: Maksimal 5 foto Surat Jalan per pengiriman (sudah ada ${existingSjCount}, sisa slot ${Math.max(0, 5 - existingSjCount)}).`);
+    }
 
     if (btn) { 
         btn.disabled = true; 
@@ -6173,32 +6321,34 @@ async function submitManualUploadPhoto() {
             const updatedDests = destinations.map((d, index) => {
                 const isMatch = index === selectedIndex;
                 if (isMatch) {
-                    let existingSj = d.proofPhotoSj || '';
+                    let existingSjArr = [];
+                    safeSplitPhotoUrls(d.proofPhotoSjItems).forEach(u => { if (u && !existingSjArr.includes(u)) existingSjArr.push(u); });
+                    safeSplitPhotoUrls(d.proofPhotoSj).forEach(u => { if (u && !existingSjArr.includes(u)) existingSjArr.push(u); });
                     let existingItems = Array.isArray(d.proofPhotoItems) ? [...d.proofPhotoItems] : (typeof d.proofPhotoItems === 'string' && d.proofPhotoItems ? safeSplitPhotoUrls(d.proofPhotoItems) : []);
 
                     if (category === 'sj') {
-                        if (existingSj && existingSj.trim().length > 0) {
-                            const sjArr = safeSplitPhotoUrls(existingSj);
-                            uploadedUrls.forEach(u => { if (!sjArr.includes(u)) sjArr.push(u); });
-                            existingSj = sjArr.join(',');
-                        } else {
-                            existingSj = uploadedUrls.join(',');
-                        }
+                        uploadedUrls.forEach(u => { if (!existingSjArr.includes(u)) existingSjArr.push(u); });
                     } else if (category === 'item') {
-                        uploadedUrls.forEach(u => {
-                            if (!existingItems.includes(u)) existingItems.push(u);
-                        });
+                        if (isPmUpload) {
+                            existingItems = [uploadedUrls[0]];
+                        } else {
+                            uploadedUrls.forEach(u => {
+                                if (!existingItems.includes(u)) existingItems.push(u);
+                            });
+                        }
                     }
 
+                    const existingSj = existingSjArr.join(',');
                     const combined = [];
-                    if (existingSj) combined.push(existingSj);
-                    existingItems.forEach(u => { if (!combined.includes(u)) combined.push(u); });
+                    existingSjArr.forEach(u => { if (u && !combined.includes(u)) combined.push(u); });
+                    existingItems.forEach(u => { if (u && !combined.includes(u)) combined.push(u); });
 
                     return {
                         ...d,
                         status: "done",
                         completedTime: firebase.firestore.Timestamp.now(),
                         proofPhotoSj: existingSj,
+                        proofPhotoSjItems: existingSjArr,
                         proofPhotoItems: existingItems,
                         proofPhotoUrl: combined.join(',')
                     };

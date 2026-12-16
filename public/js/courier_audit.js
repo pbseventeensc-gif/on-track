@@ -224,7 +224,7 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
                         arrivalTime: parseAuditTimestamp(d.arrivalTime),
                         completedTime: parseAuditTimestamp(d.completedTime) || finishMs,
                         status: 'Terkirim (Sukses)',
-                        proofPhotoUrl: d.proofPhotoUrl || d.proofPhotoSj || (photos.allUrls && photos.allUrls[0]) || ''
+                        proofPhotoUrl: (photos.allUrls && photos.allUrls.length > 0) ? photos.allUrls.join(',') : (d.proofPhotoUrl || d.proofPhotoSj || '')
                     };
                     stats.deliveredItems.push(completeItem);
                     deliveredList.push(completeItem);

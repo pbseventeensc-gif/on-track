@@ -18,6 +18,8 @@
     const PASAR_MINGGU_PURCHASING_UID = 'pHWTAEX1SpXx879UQITljiho35x1';
     const ATHORI_UID = 'orS9eYipFvhkcaSSaPlEVSljHEP2';
     const PASAR_MINGGU_FLEET_ADMIN_EMAIL = 'adminpasming@gmail.com';
+    const PASAR_MINGGU_MAX_SJ_PHOTOS = 5;
+    const PASAR_MINGGU_MAX_ITEM_PHOTOS = 1;
 
     const TASK_TYPES = {
         BARANG: 'barang',
@@ -316,6 +318,13 @@
         return normalizeTaskType(tripLike) === normalizeTaskType(f);
     }
 
+    function getMaxSjPhotoCount(roleOrBranch, branchId = '', uid = '') {
+        if (isPasarMingguBranch(roleOrBranch) || isPasarMingguAdminRole(roleOrBranch, branchId, uid)) {
+            return PASAR_MINGGU_MAX_SJ_PHOTOS;
+        }
+        return 1;
+    }
+
     return {
         PASAR_MINGGU_BRANCH_ID,
         PASAR_MINGGU_BRANCH_NAME,
@@ -326,6 +335,8 @@
         PASAR_MINGGU_PURCHASING_UID,
         ATHORI_UID,
         PASAR_MINGGU_FLEET_ADMIN_EMAIL,
+        PASAR_MINGGU_MAX_SJ_PHOTOS,
+        PASAR_MINGGU_MAX_ITEM_PHOTOS,
         TASK_TYPES,
         COURIER_TYPES,
         PASAR_MINGGU_ROLE_ALIASES,
@@ -348,6 +359,7 @@
         isTabAllowedForPasarMinggu,
         canAccessPasarMingguFleetInventory,
         isCrossAssignment,
-        matchesTaskTypeFilter
+        matchesTaskTypeFilter,
+        getMaxSjPhotoCount
     };
 });
