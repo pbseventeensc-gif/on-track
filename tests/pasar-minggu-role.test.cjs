@@ -268,6 +268,7 @@ test('Dashboard alerts & notification bell scope Pasar Minggu pending_approval b
         isNotificationRead: false,
         getScopedTrips: list => list,
         isKawanLamaUser: () => false,
+        isPurchasingUser: () => false,
         canManageShipments: () => true,
         getCourierDisplayName: id => ({ GiTRB56t5Gd6tsavKWQ7fdRaBN83: 'Gunawan', orS9eYipFvhkcaSSaPlEVSljHEP2: 'Athori', '9dhFtf5QTQW8zmb8cZW5YFgZfmH3': 'Ahmad' }[id] || ''),
         getLocalTodayDateString: () => {
@@ -448,4 +449,83 @@ test('arihermansyah is recognized as Driver Mobil (mobil / 🚚) in Dashboard an
     vm.runInContext(kurirHtml.slice(fnStart, fnEnd), kCtx);
     assert.equal(kCtx.isCourierMobil({ email: 'arihermansyah@gmail.com', name: 'Ari Hermansyah', role: 'Kurir Motor', vehicleType: 'motor' }), true);
     assert.equal(kCtx.isCourierMobil({ email: 'ahmadmotor03@gmail.com', name: 'Ahmad', role: 'Kurir Motor', vehicleType: 'motor' }), false);
+});
+
+test('purchasing role (UID pHWTAEX1SpXx879UQITljiho35x1) is scoped strictly to Athori courier', () => {
+    assert.equal(PasarMingguScope.isPurchasingRole('purchasing'), true);
+    assert.equal(PasarMingguScope.isPurchasingRole('', 'pHWTAEX1SpXx879UQITljiho35x1'), true);
+    assert.equal(PasarMingguScope.isPurchasingRole('admin_pasar_minggu', ''), false);
+    assert.equal(PasarMingguScope.isPasarMingguAdminRole('purchasing', ''), true);
+
+    for (const allowed of ['dashboard', 'monitor', 'dispatch', 'courier-audit', 'pod-archive']) {
+        assert.equal(PasarMingguScope.isTabAllowedForPasarMinggu(allowed, 'purchasing'), true, `Expected ${allowed} allowed for purchasing`);
+    }
+    for (const denied of ['settings', 'fleet-inventory', 'pool', 'import-sj']) {
+        assert.equal(PasarMingguScope.isTabAllowedForPasarMinggu(denied, 'purchasing'), false, `Expected ${denied} denied for purchasing`);
+    }
+
+    const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8'));
+    assert.ok(rules.rules['.read'].includes("auth.uid === 'pHWTAEX1SpXx879UQITljiho35x1'"));
+    assert.ok(rules.rules['$node']['.write'].includes("auth.uid === 'pHWTAEX1SpXx879UQITljiho35x1'"));
+
+    const appJs = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    const slice = (startMarker, endMarker) => {
+        const s = appJs.indexOf(startMarker);
+        const e = appJs.indexOf(endMarker, s);
+        assert.ok(s >= 0 && e > s, `Failed slicing ${startMarker}..${endMarker}`);
+        return appJs.slice(s, e);
+    };
+
+    const trips = [
+        { id: 'T_ATHORI', courierId: 'orS9eYipFvhkcaSSaPlEVSljHEP2', courierName: 'Athori', branchId: 'pasar_minggu' },
+        { id: 'T_GUNAWAN', courierId: 'GiTRB56t5Gd6tsavKWQ7fdRaBN83', courierName: 'Gunawan', branchId: 'pasar_minggu' },
+        { id: 'T_AHMAD', courierId: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', courierName: 'Ahmad', branchId: 'pusat' }
+    ];
+
+    const ctx = vm.createContext({
+        window: { PasarMingguScope },
+        document: { getElementById: () => null },
+        console,
+        Set,
+        RegExp,
+        isKawanLamaUser: () => false,
+        currentUserRole: 'purchasing',
+        currentUserUid: 'pHWTAEX1SpXx879UQITljiho35x1',
+        currentUserEmail: 'purchasing@gmail.com',
+        currentUserBranchId: 'pasar_minggu',
+        allCurrentTrips: trips,
+        MASTER_COURIERS: [
+            { canonicalId: 'athori', displayName: 'Athori', role: 'kurir', branchId: 'pasar_minggu', defaultUid: 'orS9eYipFvhkcaSSaPlEVSljHEP2', matchTokens: ['athori'] },
+            { canonicalId: 'gunawan', displayName: 'Gunawan', role: 'kurir', branchId: 'pasar_minggu', defaultUid: 'GiTRB56t5Gd6tsavKWQ7fdRaBN83', matchTokens: ['gunawan'] },
+            { canonicalId: 'ahmad', displayName: 'Ahmad', role: 'kurir', branchId: 'pusat', defaultUid: '9dhFtf5QTQW8zmb8cZW5YFgZfmH3', matchTokens: ['ahmad'] }
+        ],
+        registeredUsers: {
+            orS9eYipFvhkcaSSaPlEVSljHEP2: 'Athori',
+            GiTRB56t5Gd6tsavKWQ7fdRaBN83: 'Gunawan',
+            '9dhFtf5QTQW8zmb8cZW5YFgZfmH3': 'Ahmad'
+        },
+        registeredUsersObjects: {
+            orS9eYipFvhkcaSSaPlEVSljHEP2: { name: 'Athori', role: 'kurir', branchId: 'pasar_minggu' },
+            GiTRB56t5Gd6tsavKWQ7fdRaBN83: { name: 'Gunawan', role: 'kurir', branchId: 'pasar_minggu' },
+            '9dhFtf5QTQW8zmb8cZW5YFgZfmH3': { name: 'Ahmad', role: 'kurir', branchId: 'pusat' }
+        }
+    });
+
+    vm.runInContext([
+        slice('function isPurchasingUser(', 'function isKawanLamaUser('),
+        slice('function getScopedTrips(', '// =========================================='),
+        slice('function isPasarMingguAdmin(', 'function escapeCourierText('),
+        slice('function canManageShipments(', 'function switchBranchFilter(')
+    ].join('\n'), ctx);
+
+    assert.equal(ctx.canManageShipments('purchasing'), true);
+    assert.equal(ctx.isCourierInActiveBranch('orS9eYipFvhkcaSSaPlEVSljHEP2'), true);
+    assert.equal(ctx.isCourierInActiveBranch('GiTRB56t5Gd6tsavKWQ7fdRaBN83'), false);
+    assert.equal(ctx.isCourierInActiveBranch('9dhFtf5QTQW8zmb8cZW5YFgZfmH3'), false);
+    assert.equal(ctx.isTripInActiveBranch(trips[0]), true);
+    assert.equal(ctx.isTripInActiveBranch(trips[1]), false);
+    assert.equal(ctx.isTripInActiveBranch(trips[2]), false);
+    const scoped = ctx.getScopedTrips(trips);
+    assert.equal(scoped.length, 1);
+    assert.equal(scoped[0].id, 'T_ATHORI');
 });

@@ -332,9 +332,12 @@ function updateMapMarkers(filter = "") {
     const search = filter.toLowerCase();
 
     const rawTrips = (typeof allCurrentTrips !== 'undefined' && Array.isArray(allCurrentTrips)) ? allCurrentTrips : [];
-    const scopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
+    const roleScopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
         ? window.KawanLamaScope.filterTripsForRole(rawTrips, window.currentUserRole)
         : rawTrips;
+    const scopedTrips = (typeof isTripInActiveBranch === 'function')
+        ? roleScopedTrips.filter(t => isTripInActiveBranch(t))
+        : roleScopedTrips;
     const todayScopedTrips = scopedTrips.filter(t => typeof isMonitorTripToday !== 'function' || isMonitorTripToday(t));
     const allowedCouriers = (window.KawanLamaScope && typeof window.KawanLamaScope.getAllowedCourierIdsForRole === 'function')
         ? window.KawanLamaScope.getAllowedCourierIdsForRole(todayScopedTrips, window.currentUserRole)
@@ -652,9 +655,12 @@ function toggleHeatmap() {
 
     const points = [];
     const rawTrips = (typeof allCurrentTrips !== 'undefined' && Array.isArray(allCurrentTrips)) ? allCurrentTrips : [];
-    const scopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
+    const roleScopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
         ? window.KawanLamaScope.filterTripsForRole(rawTrips, window.currentUserRole)
         : rawTrips;
+    const scopedTrips = (typeof isTripInActiveBranch === 'function')
+        ? roleScopedTrips.filter(t => isTripInActiveBranch(t))
+        : roleScopedTrips;
     const allowedCouriers = (window.KawanLamaScope && typeof window.KawanLamaScope.getAllowedCourierIdsForRole === 'function')
         ? window.KawanLamaScope.getAllowedCourierIdsForRole(scopedTrips, window.currentUserRole)
         : null;

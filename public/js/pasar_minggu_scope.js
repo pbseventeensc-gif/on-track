@@ -14,6 +14,9 @@
     const PASAR_MINGGU_ADMIN_ROLE = 'admin_pasar_minggu';
     const PASAR_MINGGU_FAKTUR_ROLE = 'admin_pasar_minggu_faktur';
     const PASAR_MINGGU_BARANG_ROLE = 'admin_pasar_minggu_barang';
+    const PASAR_MINGGU_PURCHASING_ROLE = 'purchasing';
+    const PASAR_MINGGU_PURCHASING_UID = 'pHWTAEX1SpXx879UQITljiho35x1';
+    const ATHORI_UID = 'orS9eYipFvhkcaSSaPlEVSljHEP2';
     const PASAR_MINGGU_FLEET_ADMIN_EMAIL = 'adminpasming@gmail.com';
 
     const TASK_TYPES = {
@@ -52,6 +55,15 @@
         'admin_logistic_pasar_minggu',
         'admin_barang_pasming',
         'barang_pasming'
+    ]);
+
+    const PASAR_MINGGU_PURCHASING_ROLE_ALIASES = new Set([
+        'purchasing',
+        'admin_purchasing',
+        'purchasing_admin',
+        'purchasing_pasar_minggu',
+        'admin_pasar_minggu_purchasing',
+        'purchasing_pasming'
     ]);
 
     const PASAR_MINGGU_SUBADMIN_ALLOWED_TABS = new Set([
@@ -120,12 +132,45 @@
         return 'all';
     }
 
-    function isPasarMingguAdminRole(role, branchId) {
+    function isPurchasingRole(role, uid = '') {
+        const r = String(role || '').toLowerCase().trim();
+        const u = String(uid || '').trim();
+        return PASAR_MINGGU_PURCHASING_ROLE_ALIASES.has(r) || u === PASAR_MINGGU_PURCHASING_UID;
+    }
+
+    function isAthoriCourier(courierUidOrName, courierObj = null) {
+        const raw = String(courierUidOrName || '').trim();
+        if (raw === ATHORI_UID) return true;
+        if (courierObj && (
+            String(courierObj.uid || '').trim() === ATHORI_UID ||
+            String(courierObj.userId || '').trim() === ATHORI_UID ||
+            String(courierObj.defaultUid || '').trim() === ATHORI_UID
+        )) {
+            return true;
+        }
+        const searchStr = [
+            raw,
+            courierObj?.name,
+            courierObj?.displayName,
+            courierObj?.email,
+            courierObj?.canonicalId,
+            courierObj?.courierId
+        ].filter(Boolean).join(' ');
+        return /athori/i.test(searchStr);
+    }
+
+    function isAthoriTrip(trip) {
+        if (!trip) return false;
+        return isAthoriCourier(trip.courierId) || isAthoriCourier(trip.courierName);
+    }
+
+    function isPasarMingguAdminRole(role, branchId, uid = '') {
         const r = String(role || '').toLowerCase().trim();
         if (
             PASAR_MINGGU_ROLE_ALIASES.has(r) ||
             PASAR_MINGGU_FAKTUR_ROLE_ALIASES.has(r) ||
-            PASAR_MINGGU_BARANG_ROLE_ALIASES.has(r)
+            PASAR_MINGGU_BARANG_ROLE_ALIASES.has(r) ||
+            isPurchasingRole(r, uid)
         ) {
             return true;
         }
@@ -247,6 +292,9 @@
     function isTabAllowedForPasarMinggu(viewId, role, email = '') {
         const v = String(viewId || '').toLowerCase().trim();
         if (!v) return false;
+        if (isPurchasingRole(role)) {
+            return PASAR_MINGGU_SUBADMIN_ALLOWED_TABS.has(v);
+        }
         if (v === 'fleet-inventory') {
             return canAccessPasarMingguFleetInventory(email);
         }
@@ -274,6 +322,9 @@
         PASAR_MINGGU_ADMIN_ROLE,
         PASAR_MINGGU_FAKTUR_ROLE,
         PASAR_MINGGU_BARANG_ROLE,
+        PASAR_MINGGU_PURCHASING_ROLE,
+        PASAR_MINGGU_PURCHASING_UID,
+        ATHORI_UID,
         PASAR_MINGGU_FLEET_ADMIN_EMAIL,
         TASK_TYPES,
         COURIER_TYPES,
@@ -286,6 +337,9 @@
         normalizeBranchId,
         isPasarMingguBranch,
         isPasarMingguAdminRole,
+        isPurchasingRole,
+        isAthoriCourier,
+        isAthoriTrip,
         getPasarMingguTaskScope,
         inferRoleAndBranchFromEmail,
         normalizeCourierType,

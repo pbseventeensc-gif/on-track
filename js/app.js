@@ -187,6 +187,29 @@ window.currentUserRole = currentUserRole;
 let currentUserBranchId = "pusat";
 var currentUserEmail = window.currentUserEmail || '';
 window.currentUserEmail = currentUserEmail;
+var currentUserUid = window.currentUserUid || '';
+window.currentUserUid = currentUserUid;
+
+function isPurchasingUser(role, uid) {
+    const r = String(role !== undefined ? role : currentUserRole || '').toLowerCase().trim();
+    const u = String(uid !== undefined ? uid : (window.currentUserUid || currentUserUid || '')).trim();
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.isPurchasingRole === 'function') {
+        return window.PasarMingguScope.isPurchasingRole(r, u);
+    }
+    return r === 'purchasing' || r.includes('purchasing') || u === 'pHWTAEX1SpXx879UQITljiho35x1';
+}
+window.isPurchasingUser = isPurchasingUser;
+
+function isAthoriIdentity(courierUidOrName, courierObj = null) {
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.isAthoriCourier === 'function') {
+        return window.PasarMingguScope.isAthoriCourier(courierUidOrName, courierObj);
+    }
+    const raw = String(courierUidOrName || '').trim();
+    if (raw === 'orS9eYipFvhkcaSSaPlEVSljHEP2') return true;
+    const str = [raw, courierObj?.uid, courierObj?.userId, courierObj?.defaultUid, courierObj?.name, courierObj?.displayName, courierObj?.email, courierObj?.canonicalId].filter(Boolean).join(' ');
+    return /athori|orS9eYipFvhkcaSSaPlEVSljHEP2/i.test(str);
+}
+window.isAthoriIdentity = isAthoriIdentity;
 
 function getCurrentUserEmail() {
     const authEmail = (typeof firebaseAuth !== 'undefined' && firebaseAuth?.currentUser?.email) ? firebaseAuth.currentUser.email : '';
@@ -233,10 +256,14 @@ window.isKawanLamaPresentationMode = isKawanLamaPresentationMode;
 
 function getScopedTrips(trips) {
     const list = Array.isArray(trips) ? trips : (allCurrentTrips || []);
+    let scoped = list;
     if (typeof window !== 'undefined' && window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function') {
-        return window.KawanLamaScope.filterTripsForRole(list, currentUserRole);
+        scoped = window.KawanLamaScope.filterTripsForRole(scoped, currentUserRole);
     }
-    return list;
+    if (isPurchasingUser()) {
+        return scoped.filter(t => t && (isAthoriIdentity(t.courierId) || isAthoriIdentity(t.courierName)));
+    }
+    return scoped;
 }
 window.getScopedTrips = getScopedTrips;
 
@@ -278,12 +305,13 @@ MASTER_COURIERS.forEach(courier => {
 });
 
 function isPasarMingguAdmin(role, branchId) {
+    const uid = typeof currentUserUid !== 'undefined' ? currentUserUid : (window.currentUserUid || '');
     if (window.PasarMingguScope && typeof window.PasarMingguScope.isPasarMingguAdminRole === 'function') {
-        return window.PasarMingguScope.isPasarMingguAdminRole(role, branchId);
+        return window.PasarMingguScope.isPasarMingguAdminRole(role, branchId, uid);
     }
     const r = String(role || '').toLowerCase().trim();
     const b = String(branchId || '').toLowerCase().trim();
-    return r === 'admin_pasar_minggu' || ((r === 'branch_admin' || r === 'branch') && (b === 'pasar_minggu' || b === 'pasarminggu'));
+    return r === 'admin_pasar_minggu' || isPurchasingUser(r, uid) || ((r === 'branch_admin' || r === 'branch') && (b === 'pasar_minggu' || b === 'pasarminggu'));
 }
 window.isPasarMingguAdmin = isPasarMingguAdmin;
 
@@ -1040,6 +1068,9 @@ function normalizeTripTaskType(tripLike) {
 window.normalizeTripTaskType = normalizeTripTaskType;
 
 function isTripInActiveBranch(t) {
+    if (isPurchasingUser()) {
+        return !!(t && (isAthoriIdentity(t.courierId) || isAthoriIdentity(t.courierName)));
+    }
     const activeBranch = getActiveBranchId();
     if (!activeBranch || activeBranch === 'all') return true;
     if (!t) return false;
@@ -1065,8 +1096,9 @@ function isTripInActiveBranch(t) {
 window.isTripInActiveBranch = isTripInActiveBranch;
 
 function isCourierInActiveBranch(courierUidOrName) {
+    const purchasingMode = isPurchasingUser();
     const activeBranch = getActiveBranchId();
-    if (!activeBranch || activeBranch === 'all') return true;
+    if (!purchasingMode && (!activeBranch || activeBranch === 'all')) return true;
     if (!courierUidOrName) return false;
 
     const key = String(courierUidOrName).trim();
@@ -1084,6 +1116,10 @@ function isCourierInActiveBranch(courierUidOrName) {
         String(c.displayName || '').toLowerCase() === keyLower ||
         (Array.isArray(c.matchTokens) && c.matchTokens.includes(keyLower))
     );
+
+    if (purchasingMode) {
+        return isAthoriIdentity(courierUidOrName, courierObj || masterMatch);
+    }
 
     const courierBranch = normalizeAppBranchId(
         (courierObj && courierObj.branchId) || (masterMatch && masterMatch.branchId) || 'pusat',
@@ -2021,6 +2057,7 @@ function getRoleDisplayName(role) {
     const r = (role || '').toLowerCase();
     if (isKawanLamaUser(r)) return 'Kawan Lama Group';
     if (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        if (isPurchasingUser(r)) return 'Purchasing';
         const scope = getActiveTaskTypeScope();
         if (scope === 'tukar_faktur') return 'Admin Finance';
         if (scope === 'barang') return 'Admin Barang';
@@ -2284,10 +2321,11 @@ function applyRoleAccessControl() {
         const hideEl = el => { if (el) el.style.setProperty('display', 'none', 'important'); };
         const showEl = el => { if (el) el.style.setProperty('display', 'flex', 'important'); };
         const taskScope = getActiveTaskTypeScope();
-        const isScopedSubAdmin = taskScope === 'tukar_faktur' || taskScope === 'barang';
+        const isPurchasing = isPurchasingUser(r, currentUserUid);
+        const isScopedSubAdmin = isPurchasing || taskScope === 'tukar_faktur' || taskScope === 'barang';
 
         if (navDashboard) navDashboard.style.removeProperty('display');
-        if (isScopedSubAdmin) {
+        if (isScopedSubAdmin && (taskScope === 'tukar_faktur' || taskScope === 'barang')) {
             hideEl(navSettings);
         } else if (navSettings) {
             navSettings.style.removeProperty('display');
@@ -2318,7 +2356,7 @@ function applyRoleAccessControl() {
             }
         });
 
-        if (isScopedSubAdmin) {
+        if (isScopedSubAdmin && (taskScope === 'tukar_faktur' || taskScope === 'barang')) {
             const recentTypeSel = document.getElementById('recent-task-type-filter');
             if (recentTypeSel) {
                 recentTypeSel.value = taskScope;
@@ -7637,6 +7675,8 @@ function loginAsLocalDemoAdmin() {
     currentUserBranchId = 'pusat';
     currentUserEmail = '';
     window.currentUserEmail = '';
+    currentUserUid = '';
+    window.currentUserUid = '';
 
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
@@ -7673,6 +7713,10 @@ function applyCachedAdminProfile(cached) {
     if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
     if (cached.role) currentUserRole = cached.role;
     if (cached.branchId) currentUserBranchId = cached.branchId;
+    if (cached.uid) {
+        currentUserUid = String(cached.uid).trim();
+        window.currentUserUid = currentUserUid;
+    }
     if (cached.email) {
         currentUserEmail = String(cached.email).toLowerCase().trim();
         window.currentUserEmail = currentUserEmail;
@@ -7700,6 +7744,8 @@ function enterKawanLamaPresentationMode() {
     currentUserBranchId = 'pusat';
     currentUserEmail = '';
     window.currentUserEmail = '';
+    currentUserUid = '';
+    window.currentUserUid = '';
 
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
@@ -7788,7 +7834,9 @@ function initAuthListener() {
                             : null;
 
                         if (!uRole || uRole === 'courier' || uRole === 'kurir' || uEmail.includes('pbseventeensc')) {
-                            if (uEmail.includes('sales')) {
+                            if (user.uid === 'pHWTAEX1SpXx879UQITljiho35x1') {
+                                uRole = 'purchasing';
+                            } else if (uEmail.includes('sales')) {
                                 uRole = 'sales_admin';
                             } else if (uEmail.includes('kawanlama') || uEmail.includes('kawan_lama') || uEmail.includes('klg')) {
                                 uRole = 'kawan_lama';
@@ -7807,6 +7855,8 @@ function initAuthListener() {
                         window.currentUserRole = uRole;
                         currentUserEmail = uEmail;
                         window.currentUserEmail = uEmail;
+                        currentUserUid = user.uid;
+                        window.currentUserUid = user.uid;
                         const defaultBranch = (uRole === 'admin_dm2' || uRole === 'dm2')
                             ? 'dm2'
                             : (isPasarMingguAdmin(uRole, uData.branchId || (inferredPM && inferredPM.branchId)) ? 'pasar_minggu' : 'pusat');
@@ -7822,7 +7872,9 @@ function initAuthListener() {
 
                         if (isPasarMingguAdmin(currentUserRole, currentUserBranchId)) {
                             const pmScope = getActiveTaskTypeScope();
-                            const pmSuffix = pmScope === 'tukar_faktur' ? ' &middot; Finance' : (pmScope === 'barang' ? ' &middot; Barang' : '');
+                            const pmSuffix = isPurchasingUser(currentUserRole, currentUserUid)
+                                ? ' &middot; Purchasing'
+                                : (pmScope === 'tukar_faktur' ? ' &middot; Finance' : (pmScope === 'barang' ? ' &middot; Barang' : ''));
                             if (branchWrapper) {
                                 branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Pasar Minggu${pmSuffix}</span>`;
                             }
@@ -7920,6 +7972,8 @@ function initAuthListener() {
                 currentOnlineCouriers = {};
                 currentUserEmail = '';
                 window.currentUserEmail = '';
+                currentUserUid = '';
+                window.currentUserUid = '';
                 accountDeletionAllowed = false;
                 accountDeletionCheckedFor = null;
                 if (loginScreen) loginScreen.style.setProperty('display', 'flex', 'important');
