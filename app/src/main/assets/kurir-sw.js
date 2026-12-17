@@ -1,5 +1,5 @@
 /* Network-first offline shell cache for Kurir PWA & APK WebView on the same HTTPS origin. */
-const CACHE_NAME = 'wtrack-kurir-shell-v1';
+const CACHE_NAME = 'wtrack-kurir-shell-v3';
 
 const COURIER_HTML_PATHS = new Set([
     '/kurir',

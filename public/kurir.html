@@ -2494,9 +2494,18 @@
                 firebase.initializeApp(firebaseConfig, 'wtrack-courier');
             if (firebase.auth) {
                 const authInst = firebase.auth(typeof firebase.app === 'function' ? firebase.app('wtrack-courier') : undefined);
+                const waitAuthStateReady = () => {
+                    if (typeof authInst.authStateReady === 'function') {
+                        return authInst.authStateReady().catch(() => {});
+                    }
+                    if (typeof authInst._delegate?.authStateReady === 'function') {
+                        return authInst._delegate.authStateReady().catch(() => {});
+                    }
+                    return undefined;
+                };
                 const authBootPromise = Promise.resolve(typeof window !== 'undefined' ? window.BrowserSession?.prepare(authInst) : undefined)
                     .catch(() => false)
-                    .then(() => (typeof authInst.authStateReady === 'function' ? authInst.authStateReady().catch(() => {}) : undefined))
+                    .then(() => waitAuthStateReady())
                     .finally(() => { courierAuthBootSettled = true; });
                 const clearAuthTimers = () => {
                     if (courierAuthNullSettleTimer && typeof clearTimeout === 'function') {
@@ -2576,7 +2585,7 @@
                                     } else {
                                         finalizeSignedOutState();
                                     }
-                                }, 1200);
+                                }, 2500);
                             });
                         }
                         return;
@@ -2595,13 +2604,29 @@
                                 courierAuthNullSettleTimer = setTimeout(() => {
                                     courierAuthNullSettleTimer = null;
                                     if (courierAuthenticated || courierManualLogout) return;
+                                    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                        if (typeof window !== 'undefined' && window.addEventListener && !window.__wtrackCourierOnlineRestoreBound) {
+                                            window.__wtrackCourierOnlineRestoreBound = true;
+                                            window.addEventListener('online', () => {
+                                                window.__wtrackCourierOnlineRestoreBound = false;
+                                                if (courierAuthenticated || courierManualLogout) return;
+                                                const onlineUser = authInst.currentUser;
+                                                if (onlineUser && !onlineUser.isAnonymous) {
+                                                    restoreAuthenticatedUser(onlineUser);
+                                                } else {
+                                                    finalizeSignedOutState();
+                                                }
+                                            }, { once: true });
+                                        }
+                                        return;
+                                    }
                                     const latest = authInst.currentUser;
                                     if (latest && !latest.isAnonymous) {
                                         restoreAuthenticatedUser(latest);
                                     } else {
                                         finalizeSignedOutState();
                                     }
-                                }, 1500);
+                                }, 4000);
                             });
                         }
                         return;
@@ -5961,7 +5986,7 @@
                         showToast('Koneksi offline. Sesi akan pulih otomatis saat internet kembali.');
                     }
                 }
-            }, 5000);
+            }, 10000);
         } else if (hasSavedCourierHint() && (typeof firebase === 'undefined' || !firebase.auth)) {
             setAuthRestoringState(false);
             navigateToScreen('login');
@@ -5980,7 +6005,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="b55b4add0f93d98d"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="0d0aba0b23a19550"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

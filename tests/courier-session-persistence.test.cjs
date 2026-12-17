@@ -148,7 +148,10 @@ test('pre-hydration null on /kurir-eri with saved Eri hint does not kick out, of
         initializeApp: (cfg, name) => { const app = {name}; firebase.apps.push(app); return app; },
         app: name => firebase.apps.find(a => a.name === name),
         auth: () => authInst,
-        firestore: () => ({settings() {}}),
+        firestore: () => ({
+            settings() {},
+            collection: () => ({doc: () => ({get: () => Promise.resolve({exists: false})})})
+        }),
         storage: () => ({})
     };
     const windowObj = {
@@ -246,4 +249,109 @@ test('synced courier files and service worker match across root, public, and And
     const rootSw = fs.readFileSync('kurir-sw.js', 'utf8');
     assert.equal(fs.readFileSync('public/kurir-sw.js', 'utf8'), rootSw);
     assert.equal(fs.readFileSync('app/src/main/assets/kurir-sw.js', 'utf8'), rootSw);
+});
+
+test('cold-boot auth awaits _delegate.authStateReady and keeps offline saved-hint session out of login', async () => {
+    const source = fs.readFileSync('kurir.html', 'utf8');
+    const eriUid = 'CkRWbGxehCfVOi4iMWvnm66W9NM2';
+    const eriEmail = 'erimotor04@gmail.com';
+    const eriUser = {uid: eriUid, email: eriEmail, isAnonymous: false};
+    const storage = new Map([
+        ['wtrack_keep_signed_in', 'true'],
+        ['wtrack_saved_courier', JSON.stringify({id: eriUid, uid: eriUid, authUid: eriUid, canonicalId: 'eri', email: eriEmail, name: 'Eri'})]
+    ]);
+    const screens = [];
+    const authCbs = [];
+    const windowListeners = new Map();
+    const timers = [];
+    let resolveDelegateReady;
+    const delegateReadyPromise = new Promise(resolve => { resolveDelegateReady = resolve; });
+    const navigatorMock = {onLine: false};
+    const authInst = {
+        currentUser: null,
+        _delegate: {authStateReady: () => delegateReadyPromise},
+        onAuthStateChanged(cb) { authCbs.push(cb); },
+        signOut() { authInst.currentUser = null; }
+    };
+    const firebase = {
+        apps: [],
+        initializeApp: (cfg, name) => { const app = {name}; firebase.apps.push(app); return app; },
+        app: name => firebase.apps.find(a => a.name === name),
+        auth: () => authInst,
+        firestore: () => ({settings() {}, collection: () => ({doc: () => ({get: () => Promise.resolve({exists: false})})})}),
+        storage: () => ({})
+    };
+    const windowObj = {
+        BrowserSession: {prepare: () => Promise.resolve(true)},
+        CourierWeb: {scoped: false, allows: () => true, stop() {}, connect() {}},
+        addEventListener: (ev, fn) => windowListeners.set(ev, fn)
+    };
+    const c = vm.createContext({
+        window: windowObj,
+        navigator: navigatorMock,
+        firebase,
+        firebaseConfig: {},
+        console,
+        document: {
+            body: {appendChild() {}},
+            getElementById: () => null,
+            querySelector: sel => sel === '.app-screen.active' ? {id: 'screen-' + (screens.at(-1) || 'login')} : null,
+            createElement: () => ({style: {}, setAttribute() {}, remove() {}})
+        },
+        localStorage: {
+            getItem: k => storage.get(k) ?? null,
+            setItem: (k, v) => storage.set(k, String(v)),
+            removeItem: k => storage.delete(k)
+        },
+        setTimeout: fn => { timers.push(fn); return timers.length; },
+        clearTimeout() {},
+        currentCourier: null,
+        masterShipments: [],
+        resolveOfficialAvatar: p => p?.avatar || '',
+        applyCourierProfile() {},
+        syncFirestoreTrips() {},
+        syncLocalImportedTrips() {},
+        navigateToScreen: s => screens.push(s),
+        showToast() {}
+    });
+    for (const [s, e] of [
+        ['    const MASTER_COURIERS_LIST = [', '    const COMPANY_FLEET_VEHICLES'],
+        ['    function resolveCourierProfile(', '    function getNormalizedAvatarUrl('],
+        ['    function hasSavedCourierHint(', '    // Login Handlers:'],
+        ['    function confirmCourierLogout()', '    // GPS State:'],
+        ['    let firestoreDb = null;', '    async function uploadProofPhotoOnline']
+    ]) {
+        vm.runInContext(extractBlock(source, s, e), c);
+    }
+
+    // Emit null while _delegate.authStateReady is still pending -> settle timer must not be scheduled yet
+    authCbs.forEach(cb => cb(null));
+    await Promise.resolve();
+    assert.equal(timers.length, 0);
+    assert.deepEqual(screens, []);
+
+    // Resolve _delegate.authStateReady -> settle timer is scheduled; firing while offline must NOT kick to login
+    resolveDelegateReady();
+    await new Promise(r => setImmediate(r));
+    assert.equal(timers.length, 1);
+    timers[0]();
+    assert.deepEqual(screens, []);
+    assert.ok(windowListeners.has('online'));
+
+    // When connectivity returns and auth hydrates, user enters home
+    navigatorMock.onLine = true;
+    authInst.currentUser = eriUser;
+    windowListeners.get('online')();
+    assert.equal(screens.at(-1), 'home');
+});
+
+test('assets/app-version.json courier build matches data-build across all courier HTML files', () => {
+    const version = JSON.parse(fs.readFileSync('assets/app-version.json', 'utf8'));
+    assert.ok(version.courier, 'Missing courier version in assets/app-version.json');
+    for (const htmlFile of ['kurir.html', 'kurir-eri.html', 'kurir-baihaqi.html', 'public/kurir.html', 'public/kurir-eri.html', 'public/kurir-baihaqi.html']) {
+        const html = fs.readFileSync(htmlFile, 'utf8');
+        const match = html.match(/data-build="([^"]+)"/);
+        assert.ok(match, `Missing data-build in ${htmlFile}`);
+        assert.equal(match[1], version.courier, `Build mismatch in ${htmlFile}`);
+    }
 });
