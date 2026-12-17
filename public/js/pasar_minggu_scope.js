@@ -20,6 +20,9 @@
     const PASAR_MINGGU_FLEET_ADMIN_EMAIL = 'adminpasming@gmail.com';
     const PASAR_MINGGU_MAX_SJ_PHOTOS = 5;
     const PASAR_MINGGU_MAX_ITEM_PHOTOS = 1;
+    const STATIONARY_THRESHOLD_MS = 30 * 60 * 1000;
+    const STATIONARY_RADIUS_METERS = 100;
+    const STATIONARY_ONLINE_STALE_MS = 10 * 60 * 1000;
 
     const TASK_TYPES = {
         BARANG: 'barang',
@@ -325,6 +328,186 @@
         return 1;
     }
 
+    function parseLocationTimestampMs(lastUpdated) {
+        if (!lastUpdated) return 0;
+        if (typeof lastUpdated === 'number') {
+            if (!Number.isFinite(lastUpdated) || lastUpdated <= 0) return 0;
+            return lastUpdated < 1e12 ? lastUpdated * 1000 : lastUpdated;
+        }
+        if (typeof lastUpdated === 'object') {
+            const secs = Number(lastUpdated.seconds ?? lastUpdated._seconds);
+            if (Number.isFinite(secs) && secs > 0) {
+                const nanos = Number(lastUpdated.nanoseconds ?? lastUpdated._nanoseconds ?? 0);
+                return secs * 1000 + (Number.isFinite(nanos) ? Math.floor(nanos / 1e6) : 0);
+            }
+            if (typeof lastUpdated.toMillis === 'function') {
+                const ms = Number(lastUpdated.toMillis());
+                return Number.isFinite(ms) && ms > 0 ? ms : 0;
+            }
+            return 0;
+        }
+        if (typeof lastUpdated === 'string') {
+            const trimmed = lastUpdated.trim();
+            if (!trimmed) return 0;
+            if (/^\d+$/.test(trimmed)) {
+                const num = Number(trimmed);
+                if (!Number.isFinite(num) || num <= 0) return 0;
+                return num < 1e12 ? num * 1000 : num;
+            }
+            const parsed = Date.parse(trimmed);
+            return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        }
+        return 0;
+    }
+
+    function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+        const aLat = Number(lat1);
+        const aLng = Number(lng1);
+        const bLat = Number(lat2);
+        const bLng = Number(lng2);
+        if (!Number.isFinite(aLat) || !Number.isFinite(aLng) || !Number.isFinite(bLat) || !Number.isFinite(bLng)) {
+            return Infinity;
+        }
+        const R = 6371000;
+        const dLat = (bLat - aLat) * Math.PI / 180;
+        const dLng = (bLng - aLng) * Math.PI / 180;
+        const h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+
+    function formatStationaryDuration(durationMs) {
+        const totalMinutes = Math.max(0, Math.floor(Number(durationMs || 0) / 60000));
+        if (totalMinutes < 60) {
+            return `${totalMinutes} menit`;
+        }
+        const hours = Math.floor(totalMinutes / 60);
+        const mins = totalMinutes % 60;
+        return mins > 0 ? `${hours} jam ${mins} menit` : `${hours} jam`;
+    }
+
+    function parseLocalDayStartMs(todayStr) {
+        const parts = String(todayStr || '').split('-').map(Number);
+        if (parts.length === 3 && parts.every(n => Number.isFinite(n))) {
+            return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0).getTime();
+        }
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+    }
+
+    function evaluateStationaryCouriers(params = {}) {
+        const {
+            onlineCouriers = {},
+            activeTripCourierIds = new Set(),
+            trackerState = null,
+            nowMs = Date.now(),
+            todayStr = '',
+            isCourierAllowed = () => true,
+            thresholdMs = STATIONARY_THRESHOLD_MS,
+            radiusMeters = STATIONARY_RADIUS_METERS,
+            onlineStaleMs = STATIONARY_ONLINE_STALE_MS
+        } = params || {};
+
+        const resolvedTodayStr = todayStr || (() => {
+            const d = new Date(nowMs);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        })();
+        const todayStartMs = parseLocalDayStartMs(resolvedTodayStr);
+        const activeSet = activeTripCourierIds instanceof Set
+            ? activeTripCourierIds
+            : new Set(Array.isArray(activeTripCourierIds) ? activeTripCourierIds : []);
+
+        const nextCouriers = (trackerState && trackerState.day === resolvedTodayStr && trackerState.couriers && typeof trackerState.couriers === 'object')
+            ? { ...trackerState.couriers }
+            : {};
+
+        const entries = Object.entries(onlineCouriers || {});
+        const presentKeys = new Set();
+        const alerts = [];
+
+        for (const [courierId, loc] of entries) {
+            if (!courierId) continue;
+            if (!isCourierAllowed(courierId)) {
+                delete nextCouriers[courierId];
+                continue;
+            }
+            const lat = parseFloat(loc?.lat);
+            const lng = parseFloat(loc?.lng);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+                continue;
+            }
+
+            const lastUpdatedMs = parseLocationTimestampMs(loc?.lastUpdated);
+            const hasActiveTrip = activeSet.has(courierId);
+            const isUpdatedToday = lastUpdatedMs >= todayStartMs && lastUpdatedMs <= nowMs + 5 * 60 * 1000;
+            const isFreshOnline = lastUpdatedMs > 0 && (nowMs - lastUpdatedMs) <= onlineStaleMs;
+
+            if (!hasActiveTrip && !isFreshOnline) {
+                delete nextCouriers[courierId];
+                continue;
+            }
+            if (hasActiveTrip && lastUpdatedMs > 0 && !isUpdatedToday) {
+                delete nextCouriers[courierId];
+                continue;
+            }
+
+            presentKeys.add(courierId);
+            const prev = nextCouriers[courierId];
+            if (prev && calculateDistanceMeters(prev.lat, prev.lng, lat, lng) <= radiusMeters) {
+                nextCouriers[courierId] = {
+                    lat: prev.lat,
+                    lng: prev.lng,
+                    sinceMs: prev.sinceMs,
+                    lastUpdatedMs: lastUpdatedMs || prev.lastUpdatedMs
+                };
+            } else {
+                const initialSinceMs = (hasActiveTrip && isUpdatedToday && lastUpdatedMs > 0 && lastUpdatedMs <= nowMs)
+                    ? lastUpdatedMs
+                    : nowMs;
+                nextCouriers[courierId] = {
+                    lat,
+                    lng,
+                    sinceMs: initialSinceMs,
+                    lastUpdatedMs: lastUpdatedMs || nowMs
+                };
+            }
+
+            const entry = nextCouriers[courierId];
+            const durationMs = nowMs - entry.sinceMs;
+            if (durationMs > thresholdMs) {
+                alerts.push({
+                    alertId: `pm_stationary_${courierId}_${Math.floor(entry.sinceMs / 60000)}`,
+                    courierId,
+                    lat,
+                    lng,
+                    sinceMs: entry.sinceMs,
+                    lastUpdatedMs: entry.lastUpdatedMs,
+                    durationMs,
+                    durationMinutes: Math.floor(durationMs / 60000),
+                    durationLabel: formatStationaryDuration(durationMs),
+                    hasActiveTrip
+                });
+            }
+        }
+
+        for (const existingKey of Object.keys(nextCouriers)) {
+            if (!presentKeys.has(existingKey)) {
+                delete nextCouriers[existingKey];
+            }
+        }
+
+        alerts.sort((a, b) => b.durationMs - a.durationMs);
+
+        return {
+            state: {
+                day: resolvedTodayStr,
+                couriers: nextCouriers
+            },
+            alerts
+        };
+    }
+
     return {
         PASAR_MINGGU_BRANCH_ID,
         PASAR_MINGGU_BRANCH_NAME,
@@ -337,6 +520,9 @@
         PASAR_MINGGU_FLEET_ADMIN_EMAIL,
         PASAR_MINGGU_MAX_SJ_PHOTOS,
         PASAR_MINGGU_MAX_ITEM_PHOTOS,
+        STATIONARY_THRESHOLD_MS,
+        STATIONARY_RADIUS_METERS,
+        STATIONARY_ONLINE_STALE_MS,
         TASK_TYPES,
         COURIER_TYPES,
         PASAR_MINGGU_ROLE_ALIASES,
@@ -360,6 +546,10 @@
         canAccessPasarMingguFleetInventory,
         isCrossAssignment,
         matchesTaskTypeFilter,
-        getMaxSjPhotoCount
+        getMaxSjPhotoCount,
+        parseLocationTimestampMs,
+        calculateDistanceMeters,
+        formatStationaryDuration,
+        evaluateStationaryCouriers
     };
 });

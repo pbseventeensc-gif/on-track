@@ -1789,6 +1789,9 @@ function checkDayRollover() {
         dismissedAlertIds.clear();
         alertsClearedAt = 0;
         isNotificationRead = false;
+        pmStationaryTrackerState = null;
+        lastPmStationaryAlertSignature = '';
+        try { if (typeof localStorage !== 'undefined') localStorage.removeItem(PM_STATIONARY_STORAGE_KEY); } catch (_) {}
         if (typeof updateHeaderDate === 'function') {
             updateHeaderDate();
         }
@@ -1801,6 +1804,143 @@ window.checkDayRollover = checkDayRollover;
 if (typeof window !== 'undefined' && !window._dayRolloverInterval) {
     window._dayRolloverInterval = setInterval(checkDayRollover, 30 * 60 * 1000);
 }
+if (typeof window !== 'undefined' && typeof setInterval === 'function' && !window._pmStationaryAlertInterval) {
+    window._pmStationaryAlertInterval = setInterval(() => {
+        if (typeof syncPasarMingguStationaryAlerts === 'function') {
+            syncPasarMingguStationaryAlerts(false);
+        }
+    }, 60 * 1000);
+}
+
+const PM_STATIONARY_STORAGE_KEY = 'wtrack_pm_stationary_tracker_v1';
+let pmStationaryTrackerState = null;
+let lastPmStationaryAlertSignature = '';
+
+function loadPmStationaryTrackerState(todayStr) {
+    try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(PM_STATIONARY_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.day !== todayStr || typeof parsed.couriers !== 'object') {
+            localStorage.removeItem(PM_STATIONARY_STORAGE_KEY);
+            return null;
+        }
+        return parsed;
+    } catch (_) {
+        return null;
+    }
+}
+
+function savePmStationaryTrackerState(state) {
+    try {
+        if (typeof localStorage === 'undefined' || !state) return;
+        localStorage.setItem(PM_STATIONARY_STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {}
+}
+
+function isCurrentUserPasarMingguRole() {
+    const role = typeof currentUserRole !== 'undefined' ? currentUserRole : '';
+    const branchId = typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '';
+    return typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(role, branchId);
+}
+
+function getPasarMingguStationaryAlerts(nowMs = Date.now()) {
+    if (!isCurrentUserPasarMingguRole()) return [];
+    const scopeApi = (typeof window !== 'undefined' && window.PasarMingguScope)
+        ? window.PasarMingguScope
+        : (typeof PasarMingguScope !== 'undefined' ? PasarMingguScope : null);
+    if (!scopeApi || typeof scopeApi.evaluateStationaryCouriers !== 'function') return [];
+
+    const todayStr = getLocalTodayDateString();
+    const tripsList = typeof getScopedTrips === 'function'
+        ? getScopedTrips(typeof allCurrentTrips !== 'undefined' ? allCurrentTrips : [])
+        : (typeof allCurrentTrips !== 'undefined' ? allCurrentTrips : []);
+
+    const activeTripCourierIds = new Set();
+    const activeTripByCourier = {};
+    (tripsList || []).forEach(t => {
+        if (!t || t.status === 'pool') return;
+        if (t.status !== 'in_progress' && t.status !== 'assigned') return;
+        if (typeof isTripToday === 'function' && !isTripToday(t)) return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
+        if (!t.courierId) return;
+        activeTripCourierIds.add(t.courierId);
+        if (!activeTripByCourier[t.courierId]) {
+            activeTripByCourier[t.courierId] = t;
+        }
+    });
+
+    const onlineMap = (typeof currentOnlineCouriers !== 'undefined' && currentOnlineCouriers && typeof currentOnlineCouriers === 'object')
+        ? currentOnlineCouriers
+        : {};
+    const existingState = (pmStationaryTrackerState && pmStationaryTrackerState.day === todayStr)
+        ? pmStationaryTrackerState
+        : loadPmStationaryTrackerState(todayStr);
+
+    const result = scopeApi.evaluateStationaryCouriers({
+        onlineCouriers: onlineMap,
+        activeTripCourierIds,
+        trackerState: existingState,
+        nowMs,
+        todayStr,
+        isCourierAllowed: cid => (typeof isCourierInActiveBranch === 'function' ? isCourierInActiveBranch(cid) : true)
+    });
+
+    pmStationaryTrackerState = result.state;
+    savePmStationaryTrackerState(result.state);
+
+    const usersMap = typeof registeredUsers !== 'undefined' && registeredUsers ? registeredUsers : {};
+    const usersObjMap = typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects ? registeredUsersObjects : {};
+
+    return (result.alerts || [])
+        .filter(a => !dismissedAlertIds.has(a.alertId))
+        .map(a => {
+            const courierName = (typeof getCourierDisplayName === 'function' ? getCourierDisplayName(a.courierId) : '')
+                || usersMap[a.courierId]
+                || a.courierId.substring(0, 8);
+            const uObj = usersObjMap[a.courierId] || null;
+            const vType = typeof getCourierVehicleType === 'function'
+                ? getCourierVehicleType(a.courierId, courierName)
+                : String(uObj?.vehicleType || uObj?.vehicle || '').toLowerCase();
+            const roleRaw = String(uObj?.role || '').toLowerCase();
+            const isDriver = vType === 'mobil' || vType.includes('mobil') || roleRaw === 'driver' || roleRaw === 'sopir' || roleRaw === 'supir';
+            const roleLabel = isDriver ? 'Driver' : 'Kurir';
+
+            const activeTrip = activeTripByCourier[a.courierId] || null;
+            let activeDestName = '';
+            if (activeTrip && Array.isArray(activeTrip.destinations) && activeTrip.destinations.length > 0) {
+                const targetDest = activeTrip.destinations.find(d => d && (d.status === 'arrived' || d.status === 'in_progress'))
+                    || activeTrip.destinations.find(d => d && d.status !== 'done' && d.status !== 'completed' && d.status !== 'delivered')
+                    || activeTrip.destinations[0];
+                activeDestName = String(targetDest?.locationName || targetDest?.customer || targetDest?.clientName || '').trim();
+            }
+
+            return {
+                ...a,
+                courierName,
+                roleLabel,
+                activeTrip,
+                activeDestName
+            };
+        });
+}
+
+function syncPasarMingguStationaryAlerts(forceRender = false) {
+    if (!isCurrentUserPasarMingguRole()) return;
+    const alerts = getPasarMingguStationaryAlerts();
+    const sig = alerts.map(a => `${a.alertId}:${a.durationMinutes}`).join('|');
+    if (forceRender || sig !== lastPmStationaryAlertSignature) {
+        lastPmStationaryAlertSignature = sig;
+        if (typeof updateDynamicAlerts === 'function') {
+            updateDynamicAlerts();
+        }
+    }
+}
+if (typeof window !== 'undefined') {
+    window.getPasarMingguStationaryAlerts = getPasarMingguStationaryAlerts;
+    window.syncPasarMingguStationaryAlerts = syncPasarMingguStationaryAlerts;
+}
 
 function updateNotificationBell() {
     checkDayRollover();
@@ -1809,6 +1949,20 @@ function updateNotificationBell() {
     const countTextEl = document.getElementById('notif-count-text');
 
     notificationItems = [];
+
+    // 0. Khusus Pasar Minggu: Alert kurir/driver diam > 30 menit di lokasi yang sama
+    const stationaryAlerts = getPasarMingguStationaryAlerts();
+    stationaryAlerts.forEach(sa => {
+        notificationItems.push({
+            id: sa.alertId,
+            type: 'danger',
+            icon: 'bi-geo-alt-fill',
+            title: `Diam > 30 Menit: ${sa.courierName}`,
+            desc: `${sa.roleLabel} di lokasi yang sama selama ${sa.durationLabel}${sa.activeDestName ? ` (${sa.activeDestName})` : ''}`,
+            tab: 'monitor',
+            courierId: sa.courierId
+        });
+    });
 
     // 1. Peringatan Lapor Klien Tutup / Pending Approval HANYA UNTUK HARI INI
     const scopedTrips = getScopedTrips(allCurrentTrips);
@@ -1909,6 +2063,11 @@ function clearAllPriorityAlerts() {
             });
         }
     });
+    if (typeof getPasarMingguStationaryAlerts === 'function') {
+        getPasarMingguStationaryAlerts().forEach(sa => {
+            if (sa && sa.alertId) dismissedAlertIds.add(sa.alertId);
+        });
+    }
     if (typeof showToast === 'function') showToast("Semua peringatan prioritas dibersihkan.");
     updateDynamicAlerts();
 }
@@ -1930,6 +2089,32 @@ function updateDynamicAlerts() {
     container.innerHTML = '';
 
     const canManage = canManageShipments(currentUserRole);
+    const escAlert = v => (typeof escapeCourierText === 'function' ? escapeCourierText(v) : String(v || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+    const stationaryAlerts = getPasarMingguStationaryAlerts();
+    stationaryAlerts.forEach(sa => {
+        const sinceDate = new Date(sa.sinceMs);
+        const sinceTimeStr = `${String(sinceDate.getHours()).padStart(2, '0')}:${String(sinceDate.getMinutes()).padStart(2, '0')}`;
+        const destInfo = sa.activeDestName ? ` &bull; ${escAlert(sa.activeDestName)}` : '';
+        const coordStr = `${sa.lat.toFixed(5)}, ${sa.lng.toFixed(5)}`;
+        const dismissButton = canManage
+            ? `<button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${escAlert(sa.alertId)}', event)" title="Hapus Peringatan Ini"></button>`
+            : '';
+        container.innerHTML += `
+            <div class="d-flex align-items-center justify-content-between p-2.5 px-3 rounded-3 mb-1" style="background: #FEF2F2; border-left: 4px solid #DC2626;">
+                <div class="d-flex align-items-center gap-2 flex-grow-1">
+                    <div class="text-danger fs-5 d-flex align-items-center me-1"><i class="bi bi-geo-alt-fill"></i></div>
+                    <div class="flex-grow-1">
+                        <div class="fw-bold text-dark" style="font-size: 0.8125rem; line-height: 1.25;">Diam &gt; 30 Menit: ${escAlert(sa.courierName)} <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" style="font-size: 0.65rem;">${escAlert(sa.roleLabel)}</span></div>
+                        <div class="text-danger fw-semibold" style="font-size: 0.725rem; margin-top: 2px;">Di lokasi yang sama selama ${escAlert(sa.durationLabel)} (sejak ${sinceTimeStr})${destInfo}</div>
+                        <div class="text-muted" style="font-size: 0.68rem;">Koordinat: ${coordStr}</div>
+                        <div class="d-flex gap-1 mt-1.5">
+                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="focusOnCourier('${escAlert(sa.courierId)}', true)"><i class="bi bi-crosshair me-1"></i>Lihat di Peta</button>
+                        </div>
+                    </div>
+                </div>
+                ${dismissButton}
+            </div>`;
+    });
     const scopedTripsForTable = typeof getScopedTrips === 'function' ? getScopedTrips(allCurrentTrips) : (allCurrentTrips || []);
     scopedTripsForTable.forEach(t => {
         if (!t || t.status === 'pool') return;
@@ -3520,6 +3705,9 @@ function initRtdbListener(targetUid) {
     rtdbLiveLocationRef = activeRtdb.ref('courier_live_location');
     rtdbLiveLocationHandler = snap => {
         currentOnlineCouriers = snap.val() || {};
+        if (typeof syncPasarMingguStationaryAlerts === 'function') {
+            syncPasarMingguStationaryAlerts(false);
+        }
         if (window.AdminRuntime) window.AdminRuntime.schedule('gps');
         else {
             updateGlobalStats({telemetryOnly: true});
