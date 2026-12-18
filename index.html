@@ -274,6 +274,7 @@
         window.openModulePlaceholder = openModulePlaceholder;
 
         function loginAsLocalDemoAdmin() {
+            if (!window.WTRACK_LOCAL_SANDBOX) return;
             window.isDemoMode = true;
             window.currentUserRole = 'super_admin';
             window.currentUserBranchId = 'pusat';
@@ -340,7 +341,6 @@
 
             // Jangan auto-bypass login di localhost agar pengguna dapat login resmi ke Firebase Auth
             // sehingga memiliki izin tulis (write permissions) ke Firestore.
-            // Pengguna tetap dapat mengklik "Masuk Mode Demo" jika hanya ingin melihat tampilan.
         });
     </script>
 
@@ -1444,16 +1444,10 @@
                 </div>
             </div>
 
-            <button type="submit" id="btn-login-submit" class="btn btn-dark w-100 py-3 fw-bold mb-3" style="border-radius: 12px; background:#111827 !important; border:none;">
+            <button type="submit" id="btn-login-submit" class="btn btn-dark w-100 py-3 fw-bold mb-1" style="border-radius: 12px; background:#111827 !important; border:none;">
                 SIGN IN
             </button>
         </form>
-
-        <div class="border-top pt-3 mt-2">
-            <button type="button" class="btn btn-outline-secondary w-100 py-2.5 fw-bold" style="border-radius: 12px; font-size: 0.85rem;" onclick="loginAsLocalDemoAdmin()">
-                <i class="bi bi-shield-lock-fill me-1"></i> MASUK MODE DEMO / LOCALHOST
-            </button>
-        </div>
 
         <p id="login-error" class="text-danger extra-small fw-bold d-none mt-2"></p>
     </div>
@@ -2281,6 +2275,8 @@
                         </div>
                     </div>
                 </div>
+
+                <div id="fleet-tax-kir-alert-banner" class="mb-3" style="display: none;"></div>
 
                 <!-- Filter & Search Toolbar -->
                 <div class="border rounded-3 p-3 bg-white shadow-2fs mb-3" style="border-color: #EAECF0 !important;">
@@ -4299,13 +4295,13 @@
 <script src="js/maps_destination.js?v=20261114.1"></script>
 <script src="js/destination_search.js?v=20261114.1"></script>
 <script src="/js/kawan_lama_scope.js?v=20261208.2"></script>
-<script src="/js/pasar_minggu_scope.js?v=20261217.1"></script>
+<script src="/js/pasar_minggu_scope.js?v=20261218.1"></script>
 <script src="/js/maps.js?v=20261216.2"></script>
 <script src="js/fleet_service.js?v=20261216.1"></script>
-<script src="/js/fleet_vehicles.js?v=20261216.1"></script>
+<script src="/js/fleet_vehicles.js?v=20261218.1"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261217.1"></script>
+<script src="/js/app.js?v=20261218.3"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>

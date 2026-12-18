@@ -185,6 +185,51 @@ let notificationItems = [];
 var currentUserRole = window.currentUserRole || "super_admin";
 window.currentUserRole = currentUserRole;
 let currentUserBranchId = "pusat";
+var currentUserEmail = window.currentUserEmail || '';
+window.currentUserEmail = currentUserEmail;
+var currentUserUid = window.currentUserUid || '';
+window.currentUserUid = currentUserUid;
+
+function isPurchasingUser(role, uid) {
+    const r = String(role !== undefined ? role : currentUserRole || '').toLowerCase().trim();
+    const u = String(uid !== undefined ? uid : (window.currentUserUid || currentUserUid || '')).trim();
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.isPurchasingRole === 'function') {
+        return window.PasarMingguScope.isPurchasingRole(r, u);
+    }
+    return r === 'purchasing' || r.includes('purchasing') || u === 'pHWTAEX1SpXx879UQITljiho35x1';
+}
+window.isPurchasingUser = isPurchasingUser;
+
+function isAthoriIdentity(courierUidOrName, courierObj = null) {
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.isAthoriCourier === 'function') {
+        return window.PasarMingguScope.isAthoriCourier(courierUidOrName, courierObj);
+    }
+    const raw = String(courierUidOrName || '').trim();
+    if (raw === 'orS9eYipFvhkcaSSaPlEVSljHEP2') return true;
+    const str = [raw, courierObj?.uid, courierObj?.userId, courierObj?.defaultUid, courierObj?.name, courierObj?.displayName, courierObj?.email, courierObj?.canonicalId].filter(Boolean).join(' ');
+    return /athori|orS9eYipFvhkcaSSaPlEVSljHEP2/i.test(str);
+}
+window.isAthoriIdentity = isAthoriIdentity;
+
+function getCurrentUserEmail() {
+    const authEmail = (typeof firebaseAuth !== 'undefined' && firebaseAuth?.currentUser?.email) ? firebaseAuth.currentUser.email : '';
+    return String(window.currentUserEmail || currentUserEmail || authEmail || '').toLowerCase().trim();
+}
+window.getCurrentUserEmail = getCurrentUserEmail;
+
+function canAccessFleetInventory(role, email) {
+    const r = String(role !== undefined ? role : currentUserRole || '').toLowerCase().trim();
+    const em = String(email !== undefined ? email : getCurrentUserEmail() || '').toLowerCase().trim();
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '', typeof currentUserUid !== 'undefined' ? currentUserUid : '', em)) {
+        return false;
+    }
+    if (r === 'super_admin' || r === 'superadmin' || r === 'admin') return true;
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.canAccessPasarMingguFleetInventory === 'function') {
+        return window.PasarMingguScope.canAccessPasarMingguFleetInventory(em);
+    }
+    return em === 'adminpasming@gmail.com';
+}
+window.canAccessFleetInventory = canAccessFleetInventory;
 
 window.setCurrentUserRole = function(role) {
     currentUserRole = role;
@@ -214,10 +259,14 @@ window.isKawanLamaPresentationMode = isKawanLamaPresentationMode;
 
 function getScopedTrips(trips) {
     const list = Array.isArray(trips) ? trips : (allCurrentTrips || []);
+    let scoped = list;
     if (typeof window !== 'undefined' && window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function') {
-        return window.KawanLamaScope.filterTripsForRole(list, currentUserRole);
+        scoped = window.KawanLamaScope.filterTripsForRole(scoped, currentUserRole);
     }
-    return list;
+    if (isPurchasingUser()) {
+        return scoped.filter(t => t && (isAthoriIdentity(t.courierId) || isAthoriIdentity(t.courierName)));
+    }
+    return scoped;
 }
 window.getScopedTrips = getScopedTrips;
 
@@ -249,10 +298,49 @@ const MASTER_COURIERS = [
     { canonicalId: 'agung', displayName: 'Agung', role: 'driver', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', matchTokens: ['agung', 'agungdriver10', 'rllei'] },
     { canonicalId: 'husen', displayName: 'Husen', role: 'driver', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', matchTokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
     { canonicalId: 'yusuf', displayName: 'Yusuf', role: 'driver', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', matchTokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
-    { canonicalId: 'ridwan', displayName: 'Ridwan', role: 'driver', vehicleType: 'mobil', defaultUid: 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', matchTokens: ['ridwan', 'ovruv', 'ovruvr4gyrxakceumacloas1b5f2'] }
+    { canonicalId: 'ridwan', displayName: 'Ridwan', role: 'driver', vehicleType: 'mobil', defaultUid: 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', matchTokens: ['ridwan', 'ovruv', 'ovruvr4gyrxakceumacloas1b5f2', 'suru5', 'suru5zarkmezz5o6ahor0g1fx073'] },
+
+    // Kurir Barang Cabang Cikokol (3 Personil)
+    { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'kurir', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', matchTokens: ['faturahman', 'vmyfp', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
+    { canonicalId: 'adit_prasetyo', displayName: 'Adit Prasetyo', role: 'kurir', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'nPgv1SG689exJHC9EHxhmzzmtIx2', matchTokens: ['aditprasetyo', 'adit prasetyo', 'npgv1', 'npgv1sg689exjhc9ehxhmzzmtix2'] },
+    { canonicalId: 'danang', displayName: 'Danang', role: 'kurir', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: '7RMaTApPjWTPVKpSToYtWARQeor2', matchTokens: ['danang', '7rmat', '7rmatappjwtpvkpstoytwarqeor2'] }
 ];
 window.MASTER_COURIERS = MASTER_COURIERS;
-MASTER_COURIERS.forEach(courier => { courier.accountName = courier.displayName; });
+MASTER_COURIERS.forEach(courier => {
+    courier.accountName = courier.displayName;
+    if (!courier.branchId) courier.branchId = 'pusat';
+    if (!courier.courierType) courier.courierType = 'barang';
+});
+
+function isPasarMingguAdmin(role, branchId) {
+    const uid = typeof currentUserUid !== 'undefined' ? currentUserUid : (window.currentUserUid || '');
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.isPasarMingguAdminRole === 'function') {
+        return window.PasarMingguScope.isPasarMingguAdminRole(role, branchId, uid);
+    }
+    const r = String(role || '').toLowerCase().trim();
+    const b = String(branchId || '').toLowerCase().trim();
+    return r === 'admin_pasar_minggu' || isPurchasingUser(r, uid) || ((r === 'branch_admin' || r === 'branch') && (b === 'pasar_minggu' || b === 'pasarminggu'));
+}
+window.isPasarMingguAdmin = isPasarMingguAdmin;
+
+function isCikokolAdmin(role, branchId, uidArg, emailArg) {
+    const r = role !== undefined ? role : (typeof currentUserRole !== 'undefined' ? currentUserRole : '');
+    const b = branchId !== undefined ? branchId : (typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '');
+    const uid = uidArg !== undefined ? uidArg : (typeof currentUserUid !== 'undefined' ? currentUserUid : (typeof window !== 'undefined' && window.currentUserUid ? window.currentUserUid : ''));
+    const em = emailArg !== undefined ? emailArg : (typeof getCurrentUserEmail === 'function' ? getCurrentUserEmail() : '');
+    if (typeof window !== 'undefined' && window.PasarMingguScope && typeof window.PasarMingguScope.isCikokolAdminRole === 'function') {
+        return window.PasarMingguScope.isCikokolAdminRole(r, b, uid, em);
+    }
+    const rl = String(r || '').toLowerCase().trim();
+    const bl = String(b || '').toLowerCase().trim();
+    const ul = String(uid || '').trim();
+    const el = String(em || '').toLowerCase().trim();
+    if (rl === 'admin_cikokol' || rl === 'cikokol_admin' || rl === 'admin_kurir_cikokol' || rl === 'kurir_admin_cikokol' || rl === 'admin_barang_cikokol') return true;
+    if ((rl === 'branch_admin' || rl === 'branch') && bl === 'cikokol') return true;
+    if ((!rl || rl === 'admin' || rl === 'branch_admin' || rl === 'branch' || rl === 'kurir' || rl === 'courier') && (ul === 'ekWW9ot1p7Rj7YcNIHnXUz2jMH92' || el === 'admincikokol@gmail.com')) return true;
+    return false;
+}
+window.isCikokolAdmin = isCikokolAdmin;
 
 function escapeCourierText(value) {
     return String(value).replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
@@ -261,16 +349,23 @@ function escapeCourierText(value) {
 function syncDynamicFirebaseCouriers(snap) {
     if (!snap || typeof snap.forEach !== 'function') return;
     const seenFirebaseUids = new Set();
-    const adminRoles = new Set(['admin', 'superadmin', 'super_admin', 'staff', 'ppic', 'qc', 'checker', 'operator', 'manager', 'owner']);
+    const adminRoles = new Set([
+        'admin', 'superadmin', 'super_admin', 'staff', 'ppic', 'qc', 'checker', 'operator', 'manager', 'owner',
+        'admin_cikokol', 'cikokol_admin', 'admin_kurir_cikokol', 'kurir_admin_cikokol', 'admin_barang_cikokol',
+        'branch_admin', 'branch', 'admin_pasar_minggu', 'admin_pasar_minggu_faktur', 'admin_pasar_minggu_barang',
+        'purchasing', 'sales_admin', 'kawan_lama', 'admin_dm2'
+    ]);
 
     snap.forEach(doc => {
         const uid = doc.id;
         if (!uid || deletedCourierUids.has(uid)) return;
         const u = doc.data() || {};
         const roleRaw = String(u.role || '').toLowerCase().trim();
+        const emailLower = String(u.email || '').toLowerCase().trim();
         const vTypeRaw = String(u.vehicleType || u.vehicle || '').toLowerCase().trim();
-        if (u.isAdmin === true || adminRoles.has(roleRaw)) return;
+        if (u.isAdmin === true || adminRoles.has(roleRaw) || uid === 'ekWW9ot1p7Rj7YcNIHnXUz2jMH92' || emailLower === 'admincikokol@gmail.com') return;
 
+        const ariIdentityStr = `${u.email || ''} ${u.name || ''} ${u.displayName || ''} ${u.courierId || ''}`;
         const isDriver =
             roleRaw === 'driver' ||
             roleRaw === 'sopir' ||
@@ -278,10 +373,15 @@ function syncDynamicFirebaseCouriers(snap) {
             vTypeRaw.includes('mobil') ||
             vTypeRaw.includes('truk') ||
             vTypeRaw.includes('car') ||
-            uid === 'oVRUVr4gYrXAKCeUmaclOAS1b5f2';
+            /ari[\s._-]*hermansyah/i.test(ariIdentityStr) ||
+            uid === 'oVRUVr4gYrXAKCeUmaclOAS1b5f2' ||
+            uid === 'sURu5ZARkmeZz5o6ahOr0g1fx073';
         const isKurir =
             roleRaw === 'kurir' ||
             roleRaw === 'courier' ||
+            roleRaw === 'kurir_faktur' ||
+            roleRaw === 'tukar_faktur' ||
+            roleRaw === 'kurir_tukar_faktur' ||
             vTypeRaw.includes('motor');
 
         // Include any non-admin Firebase user with courier/driver role (or explicit driver UID)
@@ -297,14 +397,23 @@ function syncDynamicFirebaseCouriers(snap) {
 
         const existing = MASTER_COURIERS.find(c =>
             c.defaultUid === uid ||
+            (Array.isArray(c.matchTokens) && c.matchTokens.includes(uid.toLowerCase())) ||
             (u.courierId && c.canonicalId === String(u.courierId).toLowerCase()) ||
             (emailPrefix && Array.isArray(c.matchTokens) && c.matchTokens.includes(emailPrefix))
         );
 
         const nextRole = isDriver ? 'driver' : 'kurir';
         const nextVehicle = isDriver ? 'mobil' : 'motor';
+        const nextBranchId = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function')
+            ? window.PasarMingguScope.normalizeBranchId(u.branchId, 'pusat')
+            : (String(u.branchId || 'pusat').toLowerCase().trim() || 'pusat');
+        const nextCourierType = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeCourierType === 'function')
+            ? window.PasarMingguScope.normalizeCourierType(u)
+            : ((roleRaw.includes('faktur') || String(u.courierType || '').toLowerCase().includes('faktur')) ? 'tukar_faktur' : 'barang');
 
         if (existing) {
+            existing.branchId = nextBranchId;
+            existing.courierType = nextCourierType;
             if (existing.fromFirebase) {
                 existing.displayName = nameStr;
                 existing.role = nextRole;
@@ -327,6 +436,8 @@ function syncDynamicFirebaseCouriers(snap) {
             displayName: nameStr,
             role: nextRole,
             vehicleType: nextVehicle,
+            branchId: nextBranchId,
+            courierType: nextCourierType,
             defaultUid: uid,
             matchTokens: tokens,
             accountName: emailStr || nameStr,
@@ -593,7 +704,11 @@ function normalizeCourierIdentity(cId, cName) {
 
     // Fallback if not one of 22 master
     let vType = 'motor';
-    if (COURIER_FLEET_MAPPING.mobil.some(m => fullSearchStr.includes(m))) {
+    if (
+        COURIER_FLEET_MAPPING.mobil.some(m => fullSearchStr.includes(m)) ||
+        /ari[\s._-]*hermansyah/i.test(fullSearchStr) ||
+        (userObj && (String(userObj.vehicleType || '').toLowerCase().includes('mobil') || String(userObj.role || '').toLowerCase() === 'driver'))
+    ) {
         vType = 'mobil';
     }
     return {
@@ -624,10 +739,30 @@ function getCourierVehicleType(cId, cName) {
 }
 window.getCourierVehicleType = getCourierVehicleType;
 
+function getSelectedDispatchTaskType() {
+    const checked = document.querySelector('input[name="dispatch-task-type"]:checked');
+    const raw = checked ? checked.value : 'barang';
+    return (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeTaskType === 'function')
+        ? window.PasarMingguScope.normalizeTaskType(raw)
+        : (raw === 'tukar_faktur' ? 'tukar_faktur' : 'barang');
+}
+window.getSelectedDispatchTaskType = getSelectedDispatchTaskType;
+
+function onDispatchTaskTypeChange() {
+    const taskType = getSelectedDispatchTaskType();
+    const noteWrap = document.getElementById('dispatch-faktur-note-container');
+    if (noteWrap) {
+        noteWrap.style.display = taskType === 'tukar_faktur' ? 'block' : 'none';
+    }
+    onDispatchCourierChange();
+}
+window.onDispatchTaskTypeChange = onDispatchTaskTypeChange;
+
 function onDispatchCourierChange() {
     const sel = document.getElementById('sel-courier');
     const infoDiv = document.getElementById('dispatch-courier-auto-info');
     const badge = document.getElementById('dispatch-courier-vehicle-badge');
+    const crossBadge = document.getElementById('dispatch-cross-assignment-badge');
     const radMotor = document.getElementById('veh-motor');
     const radMobil = document.getElementById('veh-mobil');
     const fleetContainer = document.getElementById('dispatch-fleet-vehicle-container');
@@ -635,6 +770,7 @@ function onDispatchCourierChange() {
 
     if (!sel || !sel.value) {
         if (infoDiv) infoDiv.style.display = 'none';
+        if (crossBadge) crossBadge.style.display = 'none';
         if (fleetContainer) fleetContainer.style.display = 'none';
         return;
     }
@@ -642,13 +778,21 @@ function onDispatchCourierChange() {
     const cid = sel.value;
     const cName = (typeof registeredUsers !== 'undefined') ? (registeredUsers[cid] || '') : '';
     const courierInfo = normalizeCourierIdentity(cid, cName);
+    const masterMatch = MASTER_COURIERS.find(c =>
+        c.defaultUid === cid || c.canonicalId === courierInfo.canonicalId || c.displayName === courierInfo.displayName
+    );
+    const userDoc = (typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects) ? registeredUsersObjects[cid] : null;
+    const courierType = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeCourierType === 'function')
+        ? window.PasarMingguScope.normalizeCourierType(userDoc || masterMatch || {})
+        : ((masterMatch && masterMatch.courierType) || 'barang');
+    const taskType = getSelectedDispatchTaskType();
 
     if (courierInfo.vehicleType === 'mobil') {
         if (radMobil) radMobil.checked = true;
         if (radMotor) radMotor.checked = false;
         if (badge) {
             badge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 fw-semibold';
-            badge.innerText = 'Driver Mobil';
+            badge.innerText = courierType === 'tukar_faktur' ? 'Driver Mobil • Tukar Faktur' : 'Driver Mobil';
         }
         if (fleetContainer) {
             fleetContainer.style.display = 'block';
@@ -665,15 +809,32 @@ function onDispatchCourierChange() {
         if (radMotor) radMotor.checked = true;
         if (radMobil) radMobil.checked = false;
         if (badge) {
-            badge.className = 'badge bg-secondary-subtle text-dark border px-2.5 py-1 fw-semibold';
-            badge.innerText = 'Kurir Motor';
+            if (courierType === 'tukar_faktur') {
+                badge.className = 'badge px-2.5 py-1 fw-semibold';
+                badge.style.background = '#F3E8FF';
+                badge.style.color = '#6B21A8';
+                badge.style.border = '1px solid #D8B4FE';
+                badge.innerText = 'Kurir Tukar Faktur';
+            } else {
+                badge.className = 'badge bg-secondary-subtle text-dark border px-2.5 py-1 fw-semibold';
+                badge.style.background = '';
+                badge.style.color = '';
+                badge.style.border = '';
+                badge.innerText = 'Kurir Motor';
+            }
         }
         if (fleetContainer) {
             fleetContainer.style.display = 'none';
             if (fleetSelect) fleetSelect.value = '';
         }
     }
-    if (infoDiv) infoDiv.style.display = 'block';
+    if (crossBadge) {
+        const isCross = (window.PasarMingguScope && typeof window.PasarMingguScope.isCrossAssignment === 'function')
+            ? window.PasarMingguScope.isCrossAssignment({ courierType }, taskType)
+            : (courierType !== taskType);
+        crossBadge.style.display = isCross ? 'inline-flex' : 'none';
+    }
+    if (infoDiv) infoDiv.style.display = 'flex';
 }
 window.onDispatchCourierChange = onDispatchCourierChange;
 
@@ -855,19 +1016,34 @@ function canManageShipments(role) {
     if (isKawanLamaUser(r) || r === 'sales_admin' || r === 'sales' || r === 'courier' || r === 'kurir') {
         return false;
     }
-    return true; // super_admin, admin_logistik, admin_dm2, dm2, admintrafficdm2, branch_admin, branch
+    return true; // super_admin, admin_logistik, admin_dm2, dm2, admintrafficdm2, branch_admin, branch, admin_pasar_minggu
 }
 window.canManageShipments = canManageShipments;
 
+function normalizeAppBranchId(value, fallback = 'pusat') {
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function') {
+        return window.PasarMingguScope.normalizeBranchId(value, fallback);
+    }
+    const raw = String(value || '').toLowerCase().trim();
+    if (!raw) return fallback;
+    if (raw === 'pasarminggu' || raw === 'pasar minggu' || raw === 'pasar_minggu' || raw === 'pasming') return 'pasar_minggu';
+    return raw;
+}
+
 function getActiveBranchId() {
     const r = (currentUserRole || '').toLowerCase();
-    // Hanya branch_admin (Cikokol) yang dikhususkan per cabangnya
+    if (isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        return 'pasar_minggu';
+    }
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        return 'cikokol';
+    }
     if (r === 'branch_admin' || r === 'branch') {
-        return currentUserBranchId || 'cikokol';
+        return normalizeAppBranchId(typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '', 'cikokol');
     }
     const selectEl = document.getElementById('header-branch-filter');
     if (selectEl) {
-        return selectEl.value;
+        return normalizeAppBranchId(selectEl.value, 'all');
     }
     return 'all';
 }
@@ -877,8 +1053,8 @@ function getTripBranch(t) {
     if (!t) return 'pusat';
 
     // Prioritaskan branchId eksplisit pada trip jika ada dan bukan 'all'
-    if (t.branchId && t.branchId.toLowerCase() !== 'all') {
-        return t.branchId.toLowerCase();
+    if (t.branchId && String(t.branchId).toLowerCase() !== 'all') {
+        return normalizeAppBranchId(t.branchId, 'pusat');
     }
 
     if (t.courierId) {
@@ -890,51 +1066,147 @@ function getTripBranch(t) {
             }
         }
         const courierObj = (typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects) ? registeredUsersObjects[courierUid] : null;
-        const courierBranch = (courierObj && courierObj.branchId) ? courierObj.branchId.toLowerCase() : 'pusat';
-        return courierBranch;
+        if (courierObj && courierObj.branchId) {
+            return normalizeAppBranchId(courierObj.branchId, 'pusat');
+        }
+        const masterCourier = MASTER_COURIERS.find(c =>
+            c.defaultUid === courierUid ||
+            c.canonicalId === String(courierUid).toLowerCase() ||
+            (Array.isArray(c.matchTokens) && c.matchTokens.includes(String(courierUid).toLowerCase()))
+        );
+        if (masterCourier && masterCourier.branchId) {
+            return normalizeAppBranchId(masterCourier.branchId, 'pusat');
+        }
+        return 'pusat';
     }
 
-    if (t.branchId) return t.branchId.toLowerCase();
+    if (t.branchId) return normalizeAppBranchId(t.branchId, 'pusat');
 
     return 'pusat';
 }
 window.getTripBranch = getTripBranch;
 
-function isTripInActiveBranch(t) {
-    const r = (currentUserRole || '').toLowerCase();
-    // Admin Traffic DM2, Admin Logistik, dan Super Admin melihat seluruh operasional seperti sediakala
-    if (r === 'super_admin' || r === 'superadmin' || r === 'admin' || r === 'admin_logistik' || r === 'adminlogistik' || r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' || r.includes('dm2') || r.includes('traffic')) {
-        const selectEl = document.getElementById('header-branch-filter');
-        const selectedVal = selectEl ? selectEl.value : 'all';
-        if (!selectedVal || selectedVal === 'all') return true;
-        const tripBranch = getTripBranch(t);
-        return tripBranch === selectedVal || t.branchId === 'all' || !t.branchId;
+function getActiveTaskTypeScope() {
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin()) {
+        return 'barang';
     }
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.getPasarMingguTaskScope === 'function') {
+        return window.PasarMingguScope.getPasarMingguTaskScope(typeof currentUserRole !== 'undefined' ? currentUserRole : '');
+    }
+    return 'all';
+}
+window.getActiveTaskTypeScope = getActiveTaskTypeScope;
 
+function normalizeTripTaskType(tripLike) {
+    if (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeTaskType === 'function') {
+        return window.PasarMingguScope.normalizeTaskType(tripLike);
+    }
+    const raw = String(tripLike?.taskType || tripLike?.deliveryType || tripLike?.serviceType || tripLike?.tripType || '').toLowerCase();
+    return (raw.includes('faktur') || raw.includes('invoice')) ? 'tukar_faktur' : 'barang';
+}
+window.normalizeTripTaskType = normalizeTripTaskType;
+
+function isTripInActiveBranch(t) {
+    if (isPurchasingUser()) {
+        return !!(t && (isAthoriIdentity(t.courierId) || isAthoriIdentity(t.courierName)));
+    }
     const activeBranch = getActiveBranchId();
     if (!activeBranch || activeBranch === 'all') return true;
-    if (!t || !t.branchId || t.branchId === 'all') return true;
+    if (!t) return false;
+    if (activeBranch !== 'pasar_minggu' && activeBranch !== 'cikokol' && String(t.branchId || '').toLowerCase() === 'all') return true;
     const tripBranch = getTripBranch(t);
-    return tripBranch === activeBranch;
+    if (tripBranch !== activeBranch) return false;
+
+    if (activeBranch === 'pasar_minggu') {
+        const taskScope = getActiveTaskTypeScope();
+        if (taskScope !== 'all') {
+            const hasExplicitType = !!(t.taskType || t.deliveryType || t.serviceType || t.tripType);
+            if (hasExplicitType) {
+                return normalizeTripTaskType(t) === taskScope;
+            }
+            if (t.courierId) {
+                return isCourierInActiveBranch(t.courierId);
+            }
+            return normalizeTripTaskType(t) === taskScope;
+        }
+    } else if (activeBranch === 'cikokol') {
+        const taskScope = getActiveTaskTypeScope();
+        if (taskScope !== 'all') {
+            const hasExplicitType = !!(t.taskType || t.deliveryType || t.serviceType || t.tripType);
+            if (hasExplicitType) {
+                return normalizeTripTaskType(t) === taskScope;
+            }
+            if (t.courierId) {
+                return isCourierInActiveBranch(t.courierId);
+            }
+            return normalizeTripTaskType(t) === taskScope;
+        }
+    }
+    return true;
 }
 window.isTripInActiveBranch = isTripInActiveBranch;
 
 function isCourierInActiveBranch(courierUidOrName) {
+    const purchasingMode = isPurchasingUser();
     const activeBranch = getActiveBranchId();
-    if (!activeBranch || activeBranch === 'all') return true;
-    return true;
+    if (!purchasingMode && (!activeBranch || activeBranch === 'all')) return true;
+    if (!courierUidOrName) return false;
+
+    const key = String(courierUidOrName).trim();
+    const keyLower = key.toLowerCase();
+
+    let courierObj = (typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects) ? registeredUsersObjects[key] : null;
+    if (!courierObj && typeof registeredUsers !== 'undefined' && registeredUsers) {
+        const foundUid = Object.keys(registeredUsers).find(k => String(registeredUsers[k] || '').toLowerCase() === keyLower);
+        if (foundUid && registeredUsersObjects) courierObj = registeredUsersObjects[foundUid];
+    }
+
+    const masterMatch = MASTER_COURIERS.find(c =>
+        c.defaultUid === key ||
+        c.canonicalId === keyLower ||
+        String(c.displayName || '').toLowerCase() === keyLower ||
+        (Array.isArray(c.matchTokens) && c.matchTokens.includes(keyLower))
+    );
+
+    if (purchasingMode) {
+        return isAthoriIdentity(courierUidOrName, courierObj || masterMatch);
+    }
+
+    const courierBranch = normalizeAppBranchId(
+        (courierObj && courierObj.branchId) || (masterMatch && masterMatch.branchId) || 'pusat',
+        'pusat'
+    );
+    if (activeBranch === 'pasar_minggu' || activeBranch === 'cikokol') {
+        if (courierBranch !== activeBranch) return false;
+        const taskScope = getActiveTaskTypeScope();
+        if (taskScope !== 'all') {
+            const cType = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeCourierType === 'function')
+                ? window.PasarMingguScope.normalizeCourierType(courierObj || masterMatch || {})
+                : 'barang';
+            return cType === taskScope;
+        }
+        return true;
+    }
+    return courierBranch === activeBranch || courierBranch === 'all';
 }
 window.isCourierInActiveBranch = isCourierInActiveBranch;
 
 function switchBranchFilter(branchVal) {
+    if (typeof renderCourierOptions === 'function') renderCourierOptions();
     if (typeof updateGlobalStats === 'function') updateGlobalStats();
     if (typeof renderRecentShipments === 'function') renderRecentShipments();
     if (typeof renderMonitorUI === 'function') renderMonitorUI();
     if (typeof updateMapMarkers === 'function') updateMapMarkers();
-    if (typeof renderCourierOptions === 'function') renderCourierOptions();
     if (typeof loadChatList === 'function') loadChatList();
     if (typeof renderKPIView === 'function') renderKPIView();
     if (typeof renderManageCouriersList === 'function') renderManageCouriersList();
+    if (typeof renderPoDArchiveView === 'function') renderPoDArchiveView();
+    if (typeof renderCourierAuditView === 'function') renderCourierAuditView();
+    if (window.VolumeComparison && typeof window.VolumeComparison.render === 'function') window.VolumeComparison.render();
+    if (typeof updateDynamicAlerts === 'function') updateDynamicAlerts();
+    if (typeof window !== 'undefined' && window.fleetModule && typeof window.fleetModule.renderFleetInventoryView === 'function' && typeof canAccessFleetInventory === 'function' && canAccessFleetInventory()) {
+        window.fleetModule.renderFleetInventoryView();
+    }
 }
 window.switchBranchFilter = switchBranchFilter;
 
@@ -1021,6 +1293,29 @@ function toggleDarkMode() {
     if (el) {
         isDarkMode = el.checked;
         document.body.classList.toggle('dark-theme', isDarkMode);
+        document.documentElement.classList.toggle('dark-theme', isDarkMode);
+        try {
+            localStorage.setItem('wtrack_dark_mode', isDarkMode ? '1' : '0');
+        } catch (_) {}
+    }
+}
+
+function initDarkModePreference() {
+    let saved = false;
+    try {
+        saved = localStorage.getItem('wtrack_dark_mode') === '1';
+    } catch (_) {}
+    isDarkMode = saved;
+    if (document.body) document.body.classList.toggle('dark-theme', saved);
+    document.documentElement.classList.toggle('dark-theme', saved);
+    const el = document.getElementById('dark-mode-toggle');
+    if (el) el.checked = saved;
+}
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDarkModePreference);
+    } else {
+        initDarkModePreference();
     }
 }
 
@@ -1077,14 +1372,17 @@ window.safeSplitPhotoUrls = safeSplitPhotoUrls;
 function extractDestinationPhotos(d, t = null) {
     if (!d) d = {};
 
-    let explicitSj = '';
+    const explicitSjList = [];
+    const addExplicitSj = (val) => {
+        safeSplitPhotoUrls(val).forEach(u => {
+            if (u && !explicitSjList.includes(u)) explicitSjList.push(u);
+        });
+    };
+    if (d.proofPhotoSjItems) addExplicitSj(d.proofPhotoSjItems);
+    if (d.proofPhotoSj) addExplicitSj(d.proofPhotoSj);
+    if (d.proofSJUrl) addExplicitSj(d.proofSJUrl);
+
     let explicitItems = [];
-
-    if (d.proofPhotoSj) {
-        const sjList = safeSplitPhotoUrls(d.proofPhotoSj);
-        if (sjList.length > 0) explicitSj = sjList[0];
-    }
-
     if (d.proofPhotoItems) {
         explicitItems = safeSplitPhotoUrls(d.proofPhotoItems);
     }
@@ -1097,7 +1395,7 @@ function extractDestinationPhotos(d, t = null) {
         });
     };
 
-    if (explicitSj) addUrl(explicitSj);
+    if (explicitSjList.length > 0) addUrl(explicitSjList);
     if (explicitItems.length > 0) addUrl(explicitItems);
     if (d.proofPhotoUrl) addUrl(d.proofPhotoUrl);
     if (d.pendingProofPhotoUrl) addUrl(d.pendingProofPhotoUrl);
@@ -1114,20 +1412,24 @@ function extractDestinationPhotos(d, t = null) {
     // agar surat jalan bulk kantor tidak tercampur sebagai bukti pengiriman (PoD) per-toko.
 
     if (allUrls.length === 0) {
-        return { sjUrl: '', itemUrl: '', itemUrls: [], pendingUrl: '', allUrls: [] };
+        return { sjUrl: '', sjUrls: [], itemUrl: '', itemUrls: [], pendingUrl: '', allUrls: [] };
     }
 
-    let sjUrl = explicitSj || allUrls[0];
-    let itemUrls = explicitItems.length > 0 ? explicitItems : allUrls.filter(u => u !== sjUrl);
+    const sjUrls = explicitSjList.length > 0 ? explicitSjList : (allUrls[0] ? [allUrls[0]] : []);
+    const sjUrl = sjUrls.join(',');
+    let itemUrls = explicitItems.length > 0
+        ? explicitItems
+        : allUrls.filter(u => !sjUrls.includes(u));
 
     if (itemUrls.length === 0 && explicitItems.length > 0) {
         itemUrls = explicitItems;
-    } else if (itemUrls.length === 0 && sjUrl) {
-        itemUrls = [sjUrl];
+    } else if (itemUrls.length === 0 && explicitSjList.length === 0 && explicitItems.length === 0 && sjUrls.length > 0) {
+        itemUrls = [sjUrls[0]];
     }
 
     return {
         sjUrl: sjUrl,
+        sjUrls: sjUrls,
         itemUrl: itemUrls.join(','),
         itemUrls: itemUrls,
         pendingUrl: d.pendingProofPhotoUrl || '',
@@ -1239,11 +1541,21 @@ function openPoDModal(url) {
     const img = document.getElementById('modalImg');
     const btn = document.getElementById('downloadBtn');
     const thumbContainer = document.getElementById('modalThumbnails');
+    const counterEl = document.getElementById('modalPhotoCounter');
 
     function setActiveImage(idx) {
         const targetUrl = urls[idx];
         if (img) img.src = targetUrl;
         if (btn) btn.href = targetUrl;
+        if (counterEl) {
+            if (urls.length > 1) {
+                counterEl.textContent = `Foto ${idx + 1} / ${urls.length}`;
+                counterEl.classList.remove('d-none');
+            } else {
+                counterEl.textContent = '';
+                counterEl.classList.add('d-none');
+            }
+        }
 
         if (thumbContainer && urls.length > 1) {
             const thumbs = thumbContainer.querySelectorAll('img');
@@ -1342,6 +1654,8 @@ function handleNotificationClick(index, e) {
 
     if (item.tripId) {
         focusOnTrip(item.tripId);
+    } else if (item.fleetVehicleId && typeof openFleetVehicleForRenewal === 'function') {
+        openFleetVehicleForRenewal(item.fleetVehicleId);
     } else if (item.courierId) {
         focusOnCourier(item.courierId, true);
     } else if (item.tab) {
@@ -1532,6 +1846,9 @@ function checkDayRollover() {
         dismissedAlertIds.clear();
         alertsClearedAt = 0;
         isNotificationRead = false;
+        pmStationaryTrackerState = null;
+        lastPmStationaryAlertSignature = '';
+        try { if (typeof localStorage !== 'undefined') localStorage.removeItem(PM_STATIONARY_STORAGE_KEY); } catch (_) {}
         if (typeof updateHeaderDate === 'function') {
             updateHeaderDate();
         }
@@ -1544,6 +1861,191 @@ window.checkDayRollover = checkDayRollover;
 if (typeof window !== 'undefined' && !window._dayRolloverInterval) {
     window._dayRolloverInterval = setInterval(checkDayRollover, 30 * 60 * 1000);
 }
+if (typeof window !== 'undefined' && typeof setInterval === 'function' && !window._pmStationaryAlertInterval) {
+    window._pmStationaryAlertInterval = setInterval(() => {
+        if (typeof syncPasarMingguStationaryAlerts === 'function') {
+            syncPasarMingguStationaryAlerts(false);
+        }
+    }, 60 * 1000);
+}
+
+const PM_STATIONARY_STORAGE_KEY = 'wtrack_pm_stationary_tracker_v1';
+const CIKOKOL_STATIONARY_STORAGE_KEY = 'wtrack_cikokol_stationary_tracker_v1';
+let pmStationaryTrackerState = null;
+let cikokolStationaryTrackerState = null;
+let lastPmStationaryAlertSignature = '';
+
+function loadStationaryTrackerState(storageKey, todayStr) {
+    try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.day !== todayStr || typeof parsed.couriers !== 'object') {
+            localStorage.removeItem(storageKey);
+            return null;
+        }
+        return parsed;
+    } catch (_) {
+        return null;
+    }
+}
+
+function saveStationaryTrackerState(storageKey, state) {
+    try {
+        if (typeof localStorage === 'undefined' || !state) return;
+        localStorage.setItem(storageKey, JSON.stringify(state));
+    } catch (_) {}
+}
+
+function isCurrentUserPasarMingguRole() {
+    const role = typeof currentUserRole !== 'undefined' ? currentUserRole : '';
+    const branchId = typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '';
+    return typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(role, branchId);
+}
+
+function isCurrentUserCikokolRole() {
+    const role = typeof currentUserRole !== 'undefined' ? currentUserRole : '';
+    const branchId = typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '';
+    return typeof isCikokolAdmin === 'function' && isCikokolAdmin(role, branchId);
+}
+
+function getPasarMingguStationaryAlerts(nowMs = Date.now()) {
+    const isPM = isCurrentUserPasarMingguRole();
+    const isCK = !isPM && isCurrentUserCikokolRole();
+    if (!isPM && !isCK) return [];
+    const scopeApi = (typeof window !== 'undefined' && window.PasarMingguScope)
+        ? window.PasarMingguScope
+        : (typeof PasarMingguScope !== 'undefined' ? PasarMingguScope : null);
+    if (!scopeApi || typeof scopeApi.evaluateStationaryCouriers !== 'function') return [];
+
+    const todayStr = getLocalTodayDateString();
+    const tripsList = typeof getScopedTrips === 'function'
+        ? getScopedTrips(typeof allCurrentTrips !== 'undefined' ? allCurrentTrips : [])
+        : (typeof allCurrentTrips !== 'undefined' ? allCurrentTrips : []);
+
+    const activeTripCourierIds = new Set();
+    const activeTripByCourier = {};
+    (tripsList || []).forEach(t => {
+        if (!t || t.status === 'pool') return;
+        if (t.status !== 'in_progress' && t.status !== 'assigned') return;
+        if (typeof isTripToday === 'function' && !isTripToday(t)) return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
+        if (!t.courierId) return;
+        activeTripCourierIds.add(t.courierId);
+        if (!activeTripByCourier[t.courierId]) {
+            activeTripByCourier[t.courierId] = t;
+        }
+    });
+
+    const onlineMap = (typeof currentOnlineCouriers !== 'undefined' && currentOnlineCouriers && typeof currentOnlineCouriers === 'object')
+        ? currentOnlineCouriers
+        : {};
+    const storageKey = isCK ? CIKOKOL_STATIONARY_STORAGE_KEY : PM_STATIONARY_STORAGE_KEY;
+    const memState = isCK ? cikokolStationaryTrackerState : pmStationaryTrackerState;
+    const existingState = (memState && memState.day === todayStr)
+        ? memState
+        : loadStationaryTrackerState(storageKey, todayStr);
+
+    const result = scopeApi.evaluateStationaryCouriers({
+        onlineCouriers: onlineMap,
+        activeTripCourierIds,
+        trackerState: existingState,
+        nowMs,
+        todayStr,
+        isCourierAllowed: cid => (typeof isCourierInActiveBranch === 'function' ? isCourierInActiveBranch(cid) : true)
+    });
+
+    if (isCK) {
+        cikokolStationaryTrackerState = result.state;
+    } else {
+        pmStationaryTrackerState = result.state;
+    }
+    saveStationaryTrackerState(storageKey, result.state);
+
+    const usersMap = typeof registeredUsers !== 'undefined' && registeredUsers ? registeredUsers : {};
+    const usersObjMap = typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects ? registeredUsersObjects : {};
+
+    return (result.alerts || [])
+        .filter(a => !dismissedAlertIds.has(a.alertId))
+        .map(a => {
+            const courierName = (typeof getCourierDisplayName === 'function' ? getCourierDisplayName(a.courierId) : '')
+                || usersMap[a.courierId]
+                || a.courierId.substring(0, 8);
+            const uObj = usersObjMap[a.courierId] || null;
+            const vType = typeof getCourierVehicleType === 'function'
+                ? getCourierVehicleType(a.courierId, courierName)
+                : String(uObj?.vehicleType || uObj?.vehicle || '').toLowerCase();
+            const roleRaw = String(uObj?.role || '').toLowerCase();
+            const isDriver = vType === 'mobil' || vType.includes('mobil') || roleRaw === 'driver' || roleRaw === 'sopir' || roleRaw === 'supir';
+            const roleLabel = isDriver ? 'Driver' : 'Kurir';
+
+            const activeTrip = activeTripByCourier[a.courierId] || null;
+            let activeDestName = '';
+            if (activeTrip && Array.isArray(activeTrip.destinations) && activeTrip.destinations.length > 0) {
+                const targetDest = activeTrip.destinations.find(d => d && (d.status === 'arrived' || d.status === 'in_progress'))
+                    || activeTrip.destinations.find(d => d && d.status !== 'done' && d.status !== 'completed' && d.status !== 'delivered')
+                    || activeTrip.destinations[0];
+                activeDestName = String(targetDest?.locationName || targetDest?.customer || targetDest?.clientName || '').trim();
+            }
+
+            return {
+                ...a,
+                courierName,
+                roleLabel,
+                activeTrip,
+                activeDestName
+            };
+        });
+}
+
+function syncPasarMingguStationaryAlerts(forceRender = false) {
+    if (!isCurrentUserPasarMingguRole() && !isCurrentUserCikokolRole()) return;
+    const alerts = getPasarMingguStationaryAlerts();
+    const sig = alerts.map(a => `${a.alertId}:${a.durationMinutes}`).join('|');
+    if (forceRender || sig !== lastPmStationaryAlertSignature) {
+        lastPmStationaryAlertSignature = sig;
+        if (typeof updateDynamicAlerts === 'function') {
+            updateDynamicAlerts();
+        }
+    }
+}
+if (typeof window !== 'undefined') {
+    window.getPasarMingguStationaryAlerts = getPasarMingguStationaryAlerts;
+    window.syncPasarMingguStationaryAlerts = syncPasarMingguStationaryAlerts;
+}
+
+function getFleetTaxKirAlerts(nowOverride = null) {
+    const role = typeof currentUserRole !== 'undefined' ? currentUserRole : '';
+    const email = typeof getCurrentUserEmail === 'function'
+        ? getCurrentUserEmail()
+        : (typeof currentUserEmail !== 'undefined' ? currentUserEmail : '');
+    const hasAccess = typeof canAccessFleetInventory === 'function'
+        ? canAccessFleetInventory(role, email)
+        : (String(role || '').toLowerCase() === 'super_admin' || String(role || '').toLowerCase() === 'superadmin' || String(role || '').toLowerCase() === 'admin' || String(email || '').toLowerCase().trim() === 'adminpasming@gmail.com');
+    if (!hasAccess) return [];
+    const fleetApi = (typeof window !== 'undefined' && window.fleetModule) ? window.fleetModule : null;
+    if (!fleetApi || typeof fleetApi.getDueTaxAndKirAlerts !== 'function') return [];
+    return fleetApi.getDueTaxAndKirAlerts(nowOverride) || [];
+}
+
+function openFleetVehicleForRenewal(vehicleId) {
+    if (typeof switchTab === 'function') {
+        switchTab('fleet-inventory', typeof document !== 'undefined' ? document.getElementById('nav-fleet-inventory') : null);
+    }
+    if (typeof window !== 'undefined' && window.fleetModule && typeof window.fleetModule.renderFleetInventoryView === 'function') {
+        window.fleetModule.renderFleetInventoryView();
+    }
+    if (vehicleId && typeof window !== 'undefined' && window.fleetModule && typeof window.fleetModule.openEditFleetModal === 'function') {
+        setTimeout(() => {
+            window.fleetModule.openEditFleetModal(vehicleId);
+        }, 80);
+    }
+}
+if (typeof window !== 'undefined') {
+    window.getFleetTaxKirAlerts = getFleetTaxKirAlerts;
+    window.openFleetVehicleForRenewal = openFleetVehicleForRenewal;
+}
 
 function updateNotificationBell() {
     checkDayRollover();
@@ -1553,15 +2055,48 @@ function updateNotificationBell() {
 
     notificationItems = [];
 
+    // 0. Khusus Pasar Minggu & Cikokol: Alert kurir/driver diam > 30 menit di lokasi yang sama
+    const stationaryAlerts = getPasarMingguStationaryAlerts();
+    stationaryAlerts.forEach(sa => {
+        notificationItems.push({
+            id: sa.alertId,
+            type: 'danger',
+            icon: 'bi-geo-alt-fill',
+            title: `Diam > 30 Menit: ${sa.courierName}`,
+            desc: `${sa.roleLabel} di lokasi yang sama selama ${sa.durationLabel}${sa.activeDestName ? ` (${sa.activeDestName})` : ''}`,
+            tab: 'monitor',
+            courierId: sa.courierId
+        });
+    });
+
+    // 0b. Alert Pajak Tahunan & Uji KIR Armada (H-7 hingga lewat jatuh tempo, muncul tiap hari sampai diperbarui di Fleet Inventory)
+    const fleetTaxKirAlerts = getFleetTaxKirAlerts();
+    fleetTaxKirAlerts.forEach(fa => {
+        if (dismissedAlertIds.has(fa.alertId)) return;
+        notificationItems.push({
+            id: fa.alertId,
+            type: fa.isOverdue ? 'danger' : 'warning',
+            icon: 'bi-truck-front-fill',
+            title: fa.title,
+            desc: `${fa.summaryText} • Perbarui di Fleet Inventory`,
+            tab: 'fleet-inventory',
+            fleetVehicleId: fa.vehicleId
+        });
+    });
+
     // 1. Peringatan Lapor Klien Tutup / Pending Approval HANYA UNTUK HARI INI
     const scopedTrips = getScopedTrips(allCurrentTrips);
     scopedTrips.forEach(t => {
+        if (!t || t.status === 'pool') return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
         if (t.destinations) {
-            t.destinations.forEach(d => {
+            t.destinations.forEach((d, idx) => {
                 if (d.status === 'pending_approval' && isDestinationPendingToday(d, t)) {
-                    const alertId = `pending_app_${t.id}_${d.stopIndex}`;
+                    const stopIdx = d.stopIndex ?? (idx + 1);
+                    const alertId = `pending_app_${t.id}_${stopIdx}`;
                     if (!dismissedAlertIds.has(alertId)) {
-                        const cName = registeredUsers[t.courierId] || (t.courierId ? t.courierId.substring(0,8) : 'Kurir');
+                        const effCid = t.courierId || t.previousCourierId || '';
+                        const cName = (typeof getCourierDisplayName === 'function' && effCid ? getCourierDisplayName(effCid) : '') || registeredUsers[effCid] || t.courierName || t.previousCourierName || (effCid ? effCid.substring(0,8) : 'Kurir');
                         notificationItems.push({
                             id: alertId,
                             type: 'warning',
@@ -1570,7 +2105,7 @@ function updateNotificationBell() {
                             desc: `Kurir ${cName} mengajukan pending (${d.pendingReason || 'Klien Tutup'})`,
                             tab: 'dashboard',
                             tripId: t.id,
-                            courierId: t.courierId
+                            courierId: effCid
                         });
                     }
                 }
@@ -1579,7 +2114,7 @@ function updateNotificationBell() {
     });
 
     // 2. Info Pengiriman Aktif HARI INI SAJA (bukan akumulasi trip lama)
-    const activeTodayCount = scopedTrips.filter(t => (t.status === 'in_progress' || t.status === 'assigned') && isTripToday(t)).length;
+    const activeTodayCount = scopedTrips.filter(t => t && t.status !== 'pool' && (typeof isTripInActiveBranch !== 'function' || isTripInActiveBranch(t)) && (t.status === 'in_progress' || t.status === 'assigned') && isTripToday(t)).length;
     if (activeTodayCount > 0) {
         notificationItems.push({
             type: 'info',
@@ -1648,6 +2183,16 @@ function clearAllPriorityAlerts() {
             });
         }
     });
+    if (typeof getPasarMingguStationaryAlerts === 'function') {
+        getPasarMingguStationaryAlerts().forEach(sa => {
+            if (sa && sa.alertId) dismissedAlertIds.add(sa.alertId);
+        });
+    }
+    if (typeof getFleetTaxKirAlerts === 'function') {
+        getFleetTaxKirAlerts().forEach(fa => {
+            if (fa && fa.alertId) dismissedAlertIds.add(fa.alertId);
+        });
+    }
     if (typeof showToast === 'function') showToast("Semua peringatan prioritas dibersihkan.");
     updateDynamicAlerts();
 }
@@ -1669,9 +2214,68 @@ function updateDynamicAlerts() {
     container.innerHTML = '';
 
     const canManage = canManageShipments(currentUserRole);
+    const escAlert = v => (typeof escapeCourierText === 'function' ? escapeCourierText(v) : String(v || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+    const stationaryAlerts = getPasarMingguStationaryAlerts();
+    stationaryAlerts.forEach(sa => {
+        const sinceDate = new Date(sa.sinceMs);
+        const sinceTimeStr = `${String(sinceDate.getHours()).padStart(2, '0')}:${String(sinceDate.getMinutes()).padStart(2, '0')}`;
+        const destInfo = sa.activeDestName ? ` &bull; ${escAlert(sa.activeDestName)}` : '';
+        const coordStr = `${sa.lat.toFixed(5)}, ${sa.lng.toFixed(5)}`;
+        const dismissButton = canManage
+            ? `<button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${escAlert(sa.alertId)}', event)" title="Hapus Peringatan Ini"></button>`
+            : '';
+        container.innerHTML += `
+            <div class="d-flex align-items-center justify-content-between p-2.5 px-3 rounded-3 mb-1" style="background: #FEF2F2; border-left: 4px solid #DC2626;">
+                <div class="d-flex align-items-center gap-2 flex-grow-1">
+                    <div class="text-danger fs-5 d-flex align-items-center me-1"><i class="bi bi-geo-alt-fill"></i></div>
+                    <div class="flex-grow-1">
+                        <div class="fw-bold text-dark" style="font-size: 0.8125rem; line-height: 1.25;">Diam &gt; 30 Menit: ${escAlert(sa.courierName)} <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" style="font-size: 0.65rem;">${escAlert(sa.roleLabel)}</span></div>
+                        <div class="text-danger fw-semibold" style="font-size: 0.725rem; margin-top: 2px;">Di lokasi yang sama selama ${escAlert(sa.durationLabel)} (sejak ${sinceTimeStr})${destInfo}</div>
+                        <div class="text-muted" style="font-size: 0.68rem;">Koordinat: ${coordStr}</div>
+                        <div class="d-flex gap-1 mt-1.5">
+                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="focusOnCourier('${escAlert(sa.courierId)}', true)"><i class="bi bi-crosshair me-1"></i>Lihat di Peta</button>
+                        </div>
+                    </div>
+                </div>
+                ${dismissButton}
+            </div>`;
+    });
+
+    const fleetTaxKirAlerts = getFleetTaxKirAlerts();
+    fleetTaxKirAlerts.forEach(fa => {
+        if (dismissedAlertIds.has(fa.alertId)) return;
+        const cardBg = fa.isOverdue ? '#FEF2F2' : '#FFFBEB';
+        const borderColor = fa.isOverdue ? '#DC2626' : '#D97706';
+        const iconCls = fa.isOverdue ? 'text-danger' : 'text-warning';
+        const badgeCls = fa.isOverdue
+            ? 'bg-danger-subtle text-danger border border-danger-subtle'
+            : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+        const btnCls = fa.isOverdue ? 'btn-danger' : 'btn-warning text-dark';
+        const dismissButton = canManage
+            ? `<button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${escAlert(fa.alertId)}', event)" title="Tutup untuk hari ini (muncul lagi besok sampai diperbarui)"></button>`
+            : '';
+        container.innerHTML += `
+            <div class="d-flex align-items-center justify-content-between p-2.5 px-3 rounded-3 mb-1" style="background: ${cardBg}; border-left: 4px solid ${borderColor};">
+                <div class="d-flex align-items-center gap-2 flex-grow-1">
+                    <div class="${iconCls} fs-5 d-flex align-items-center me-1"><i class="bi bi-truck-front-fill"></i></div>
+                    <div class="flex-grow-1">
+                        <div class="fw-bold text-dark" style="font-size: 0.8125rem; line-height: 1.25;">${escAlert(fa.title)} <span class="badge ${badgeCls} ms-1" style="font-size: 0.65rem;">${escAlert(fa.driverName)}</span></div>
+                        <div class="${fa.isOverdue ? 'text-danger' : 'text-warning-emphasis'} fw-semibold" style="font-size: 0.725rem; margin-top: 2px;">${escAlert(fa.summaryText)}</div>
+                        <div class="d-flex gap-1 mt-1.5">
+                            <button class="btn btn-xs ${btnCls} py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="openFleetVehicleForRenewal('${escAlert(fa.vehicleId)}')"><i class="bi bi-pencil-square me-1"></i>Perbarui di Fleet Inventory</button>
+                        </div>
+                    </div>
+                </div>
+                ${dismissButton}
+            </div>`;
+    });
     const scopedTripsForTable = typeof getScopedTrips === 'function' ? getScopedTrips(allCurrentTrips) : (allCurrentTrips || []);
     scopedTripsForTable.forEach(t => {
-        const cName = registeredUsers[t.courierId] || (t.courierId ? t.courierId.substring(0,8) : 'Kurir');
+        if (!t || t.status === 'pool') return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
+
+        const effCid = t.courierId || t.previousCourierId || '';
+        const cName = (typeof getCourierDisplayName === 'function' && effCid ? getCourierDisplayName(effCid) : '') || registeredUsers[effCid] || t.courierName || t.previousCourierName || (effCid ? effCid.substring(0,8) : 'Kurir');
 
         // Auto-expire alerts on H+1: HANYA generate Priority Alerts untuk pengantaran HARI INI (by today)
         // Jika ganti hari, alert otomatis bersih / reset
@@ -1681,15 +2285,16 @@ function updateDynamicAlerts() {
 
         // Pending Approval Alerts (Klien Tutup)
         if (t.destinations) {
-            t.destinations.forEach((d) => {
+            t.destinations.forEach((d, idx) => {
                 if (d.status === 'pending_approval' && isDestinationPendingToday(d, t)) {
-                    const alertId = `pending_app_${t.id}_${d.stopIndex}`;
+                    const stopIdx = d.stopIndex ?? (idx + 1);
+                    const alertId = `pending_app_${t.id}_${stopIdx}`;
                     if (!dismissedAlertIds.has(alertId)) {
                         const podBtn = d.pendingProofPhotoUrl ? `<button class="btn btn-xs btn-light border py-0.5 px-2 ms-1 extra-small rounded-pill text-danger fw-bold" onclick="openPoDModal('${d.pendingProofPhotoUrl}')"><i class="bi bi-camera me-1"></i>Foto Lokasi Tutup</button>` : '';
                         const actionButtons = canManage ? `
                                         <div class="d-flex gap-1 mt-1.5">
-                                            <button class="btn btn-xs btn-success py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="approveDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-check-circle me-1"></i>Setujui Pending</button>
-                                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="rejectDestinationPending('${t.id}', ${d.stopIndex})"><i class="bi bi-x-circle me-1"></i>Tolak</button>
+                                            <button class="btn btn-xs btn-success py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="approveDestinationPending('${t.id}', ${stopIdx})"><i class="bi bi-check-circle me-1"></i>Setujui Pending</button>
+                                            <button class="btn btn-xs btn-outline-danger py-0.5 px-2.5 fw-bold" style="font-size: 0.7rem;" onclick="rejectDestinationPending('${t.id}', ${stopIdx})"><i class="bi bi-x-circle me-1"></i>Tolak</button>
                                         </div>` : '';
                         const dismissButton = canManage ? `<button class="btn-close ms-2 align-self-start" style="font-size: 0.65rem;" onclick="dismissSingleAlert('${alertId}', event)" title="Hapus Peringatan Ini"></button>` : '';
                         container.innerHTML += `
@@ -1714,6 +2319,9 @@ function updateDynamicAlerts() {
         container.innerHTML = '<div class="text-center py-4 text-muted extra-small"><i class="bi bi-check-circle text-success me-1"></i> Tidak ada permohonan pending/klien tutup hari ini.</div>';
     }
 }
+if (typeof window !== 'undefined') {
+    window.updateDynamicAlerts = updateDynamicAlerts;
+}
 
 async function approveDestinationPending(tripId, stopIndex) {
     try {
@@ -1723,13 +2331,19 @@ async function approveDestinationPending(tripId, stopIndex) {
         const doc = await tripRef.get();
         if (doc.exists) {
             const trip = doc.data();
-            const updatedDests = (trip.destinations || []).map(d => {
-                if (d.stopIndex === stopIndex || (d.stopIndex === undefined && d.locationName)) {
+            const updatedDests = (trip.destinations || []).map((d, idx) => {
+                if (Number(d.stopIndex ?? (idx + 1)) === Number(stopIndex)) {
                     return { ...d, status: 'pending' };
                 }
                 return d;
             });
-            await tripRef.update({ destinations: updatedDests });
+            const payload = { destinations: updatedDests };
+            if (trip.status === 'pending_approval') payload.status = 'in_progress';
+            if (!trip.courierId && trip.previousCourierId) {
+                payload.courierId = trip.previousCourierId;
+                payload.courierName = trip.courierName || trip.previousCourierName || '';
+            }
+            await tripRef.update(payload);
             showToast("✅ Permohonan Pending (Klien Tutup) Disetujui!");
             if (typeof updateDynamicAlerts === 'function') updateDynamicAlerts();
             if (typeof renderRecentShipments === 'function') renderRecentShipments();
@@ -1748,13 +2362,35 @@ async function rejectDestinationPending(tripId, stopIndex) {
         const doc = await tripRef.get();
         if (doc.exists) {
             const trip = doc.data();
-            const updatedDests = (trip.destinations || []).map(d => {
-                if (d.stopIndex === stopIndex || (d.stopIndex === undefined && d.locationName)) {
-                    return { ...d, status: 'arrived' };
+            const updatedDests = (trip.destinations || []).map((d, idx) => {
+                if (Number(d.stopIndex ?? (idx + 1)) === Number(stopIndex)) {
+                    return {
+                        ...d,
+                        status: 'arrived',
+                        pendingReason: '',
+                        pendingNote: '',
+                        pendingProofPhotoUrl: '',
+                        pendingAt: null
+                    };
                 }
                 return d;
             });
-            await tripRef.update({ destinations: updatedDests });
+            const payload = { destinations: updatedDests };
+            const hasRemainingPending = updatedDests.some(d => d && (d.status === 'pending_approval' || !!d.pendingReason));
+            if (!hasRemainingPending) {
+                payload.pendingReason = '';
+                payload.pendingNote = '';
+                payload.pendingProofPhotoUrl = '';
+                payload.pendingAt = null;
+                payload.isFailed = false;
+                payload.isPendingRollover = false;
+            }
+            if (trip.status === 'pending_approval') payload.status = 'in_progress';
+            if (!trip.courierId && trip.previousCourierId) {
+                payload.courierId = trip.previousCourierId;
+                payload.courierName = trip.courierName || trip.previousCourierName || '';
+            }
+            await tripRef.update(payload);
             showToast("❌ Permohonan Pending Ditolak. Status dikembalikan ke Arrived.");
             if (typeof updateDynamicAlerts === 'function') updateDynamicAlerts();
             if (typeof renderRecentShipments === 'function') renderRecentShipments();
@@ -1802,6 +2438,16 @@ function toggleCollapse() {
 function getRoleDisplayName(role) {
     const r = (role || '').toLowerCase();
     if (isKawanLamaUser(r)) return 'Kawan Lama Group';
+    if (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        if (isPurchasingUser(r)) return 'Purchasing';
+        const scope = getActiveTaskTypeScope();
+        if (scope === 'tukar_faktur') return 'Admin Finance';
+        if (scope === 'barang') return 'Admin Barang';
+        return 'Super Admin';
+    }
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        return 'Admin Cikokol';
+    }
     if (r === 'sales_admin' || r === 'sales') return 'Sales Admin';
     if (r === 'admin_logistik' || r === 'adminlogistik') return 'Admin Logistik';
     if (r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' || r.includes('dm2') || r.includes('traffic')) return 'Admin Traffic DM2';
@@ -1824,6 +2470,12 @@ function getRoleAvatarUrl(role, name) {
     }
 
     if (isKawanLama) {
+        return '/assets/avatars/admin_branch.svg';
+    }
+    if (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        return '/assets/avatars/admin_branch.svg';
+    }
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
         return '/assets/avatars/admin_branch.svg';
     }
     if (r === 'admin_dm2' || r === 'dm2' || r === 'admintrafficdm2' || r === 'traffic_dm2' || r.includes('dm2') || r.includes('traffic')) {
@@ -1856,6 +2508,22 @@ function isTabAllowedForRole(role, viewId) {
 
     if (isKawanLama) {
         return viewId === 'dashboard';
+    }
+
+    if (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        if (window.PasarMingguScope && typeof window.PasarMingguScope.isTabAllowedForPasarMinggu === 'function') {
+            return window.PasarMingguScope.isTabAllowedForPasarMinggu(viewId, r, getCurrentUserEmail());
+        }
+        const allowedPM = ['dashboard', 'monitor', 'dispatch', 'courier-audit', 'pod-archive', 'settings'];
+        if (canAccessFleetInventory(r, getCurrentUserEmail())) allowedPM.push('fleet-inventory');
+        return allowedPM.includes(String(viewId || '').toLowerCase());
+    }
+
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '')) {
+        if (window.PasarMingguScope && typeof window.PasarMingguScope.isTabAllowedForCikokol === 'function') {
+            return window.PasarMingguScope.isTabAllowedForCikokol(viewId);
+        }
+        return ['dashboard', 'monitor', 'dispatch', 'courier-audit', 'pod-archive', 'settings'].includes(String(viewId || '').toLowerCase());
     }
 
     if (viewId === 'customers' && (
@@ -1899,9 +2567,9 @@ function isTabAllowedForRole(role, viewId) {
         return isCentralAdmin;
     }
 
-    // INVENTARIS ARMADA KENDARAAN (fleet_vehicles): SUPER ADMIN ONLY
+    // INVENTARIS ARMADA KENDARAAN (fleet_vehicles): SUPER ADMIN PUSAT OR adminpasming@gmail.com
     if (viewId === 'fleet-inventory') {
-        return r === 'super_admin' || r === 'superadmin' || r === 'admin';
+        return canAccessFleetInventory(r, getCurrentUserEmail());
     }
 
     if (isCentralAdmin) {
@@ -1953,26 +2621,28 @@ function applyRoleAccessControl() {
     const navCourierAudit = document.getElementById('nav-courier-audit');
     const navFleetInventory = document.getElementById('nav-fleet-inventory');
 
-    const isSuperAdminOnly = (r === 'super_admin' || r === 'superadmin' || r === 'admin');
-
-    // 1. AUDIT KURIR HARIAN: HANYA ADA DI MENU SUPERADMIN / ADMIN PUSAT (TIDAK BOLEH DI LOGIN LAIN)
+    // 1. AUDIT KURIR HARIAN: HANYA ADA DI MENU SUPERADMIN / ADMIN PUSAT, ADMIN KURIR PASAR MINGGU, ATAU ADMIN CIKOKOL
+    const isPasarMinggu = (typeof isPasarMingguAdmin === 'function') && isPasarMingguAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '');
+    const isCikokol = !isPasarMinggu && (typeof isCikokolAdmin === 'function') && isCikokolAdmin(r, typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '');
+    const canSeeFleetInventory = !isCikokol && canAccessFleetInventory(r, getCurrentUserEmail());
+    const canSeeCourierAudit = isCentralAdmin || isPasarMinggu || isCikokol;
     if (navCourierAudit) {
-        navCourierAudit.style.display = isCentralAdmin ? 'flex' : 'none';
+        navCourierAudit.style.display = canSeeCourierAudit ? 'flex' : 'none';
     }
 
-    // 2. INVENTARIS ARMADA (fleet_vehicles): SUPER ADMIN ONLY
+    // 2. INVENTARIS ARMADA (fleet_vehicles): SUPER ADMIN PUSAT OR adminpasming@gmail.com
     if (navFleetInventory) {
-        navFleetInventory.style.display = isSuperAdminOnly ? 'flex' : 'none';
+        navFleetInventory.style.display = canSeeFleetInventory ? 'flex' : 'none';
     }
 
     // Jika user non-superadmin sedang berada di view courier-audit atau fleet-inventory, alihkan ke dashboard
-    if (!isCentralAdmin) {
+    if (!canSeeCourierAudit) {
         const auditView = document.getElementById('view-courier-audit');
         if (auditView && (auditView.classList.contains('active') || auditView.style.display !== 'none')) {
             if (typeof switchTab === 'function') switchTab('dashboard');
         }
     }
-    if (!isSuperAdminOnly) {
+    if (!canSeeFleetInventory) {
         const fleetInvView = document.getElementById('view-fleet-inventory');
         if (fleetInvView && (fleetInvView.classList.contains('active') || fleetInvView.style.display !== 'none')) {
             if (typeof switchTab === 'function') switchTab('dashboard');
@@ -1985,12 +2655,15 @@ function applyRoleAccessControl() {
     const navSpk = document.getElementById('nav-spk');
 
     [navDashboard, navMonitor, navImportSpk, navImportSj, navBranchWorkstation, navSpk, navPool, navDispatch, navFleet, navChat, navPodArchive, navReports, navSettings, navCustomers].forEach(el => {
-        if (el) el.style.display = '';
+        if (el) el.style.removeProperty('display');
     });
     if (navCustomers) navCustomers.style.display = isTabAllowedForRole(currentUserRole, 'customers') ? '' : 'none';
 
     document.querySelectorAll('.sidebar-accordion-group').forEach(el => {
-        el.style.display = '';
+        el.style.removeProperty('display');
+    });
+    document.querySelectorAll('.sidebar-accordion-group .sub-nav-item').forEach(el => {
+        el.style.removeProperty('display');
     });
     const sidebarSearchWrapper = document.querySelector('.sidebar-search-wrapper');
     const sidebarCollapsedSearchIcon = document.querySelector('.sidebar-collapsed-search-icon');
@@ -2005,6 +2678,17 @@ function applyRoleAccessControl() {
     if (recentSelectAll) recentSelectAll.style.display = '';
     if (recentSelectAllTh) recentSelectAllTh.style.display = '';
     if (priorityAlertsClearBtn) priorityAlertsClearBtn.style.display = '';
+
+    ['recent-task-type-filter', 'audit-task-type-filter', 'task-type-barang', 'task-type-faktur'].forEach(elId => {
+        const ctrl = document.getElementById(elId);
+        if (ctrl) ctrl.disabled = false;
+    });
+    const recentTypeResetWrap = document.getElementById('recent-task-type-filter')?.closest('.mb-3');
+    if (recentTypeResetWrap) recentTypeResetWrap.style.removeProperty('display');
+    const auditTypeResetWrap = document.getElementById('audit-task-type-filter')?.parentElement;
+    if (auditTypeResetWrap) auditTypeResetWrap.style.removeProperty('display');
+    const dispatchTypeResetWrap = document.getElementById('dispatch-task-type-group')?.parentElement;
+    if (dispatchTypeResetWrap) dispatchTypeResetWrap.style.removeProperty('display');
 
     const isKawanLama = isKawanLamaUser(r);
     if (typeof document !== 'undefined') {
@@ -2032,6 +2716,86 @@ function applyRoleAccessControl() {
 
         const activeSection = document.querySelector('.view-section.active');
         if (activeSection && activeSection.id !== 'view-dashboard' && typeof switchTab === 'function') {
+            switchTab('dashboard');
+        }
+    } else if (isPasarMinggu || isCikokol) {
+        const hideEl = el => { if (el) el.style.setProperty('display', 'none', 'important'); };
+        const showEl = el => { if (el) el.style.setProperty('display', 'flex', 'important'); };
+        const taskScope = isCikokol ? 'barang' : getActiveTaskTypeScope();
+        const isPurchasing = !isCikokol && isPurchasingUser(r, currentUserUid);
+        const isScopedSubAdmin = !isCikokol && (isPurchasing || taskScope === 'tukar_faktur' || taskScope === 'barang');
+
+        if (navDashboard) navDashboard.style.removeProperty('display');
+        if (isScopedSubAdmin && (taskScope === 'tukar_faktur' || taskScope === 'barang')) {
+            hideEl(navSettings);
+        } else if (navSettings) {
+            navSettings.style.removeProperty('display');
+        }
+
+        document.querySelectorAll('.sidebar-accordion-group').forEach(group => {
+            const gName = group.getAttribute('data-group');
+            if (gName === 'qc-shipping') {
+                group.style.removeProperty('display');
+                group.querySelectorAll('.sub-nav-item').forEach(item => {
+                    if (item.id === 'nav-monitor' || item.id === 'nav-dispatch' || (item.id === 'nav-fleet-inventory' && canSeeFleetInventory)) {
+                        showEl(item);
+                    } else {
+                        hideEl(item);
+                    }
+                });
+            } else if (gName === 'analytics-report') {
+                group.style.removeProperty('display');
+                group.querySelectorAll('.sub-nav-item').forEach(item => {
+                    if (item.id === 'nav-courier-audit' || item.id === 'nav-pod-archive') {
+                        showEl(item);
+                    } else {
+                        hideEl(item);
+                    }
+                });
+            } else {
+                hideEl(group);
+            }
+        });
+
+        if (isCikokol || (isScopedSubAdmin && (taskScope === 'tukar_faktur' || taskScope === 'barang'))) {
+            const recentTypeSel = document.getElementById('recent-task-type-filter');
+            if (recentTypeSel) {
+                recentTypeSel.value = taskScope;
+                recentTypeSel.disabled = true;
+                if (isCikokol) hideEl(recentTypeSel.closest('.mb-3'));
+            }
+            const auditTypeSel = document.getElementById('audit-task-type-filter');
+            if (auditTypeSel) {
+                auditTypeSel.value = taskScope;
+                auditTypeSel.disabled = true;
+                if (isCikokol) hideEl(auditTypeSel.parentElement);
+            }
+            const radBarang = document.getElementById('task-type-barang');
+            const radFaktur = document.getElementById('task-type-faktur');
+            if (radBarang && radFaktur) {
+                if (taskScope === 'tukar_faktur') {
+                    radFaktur.checked = true;
+                    radBarang.disabled = true;
+                    radFaktur.disabled = false;
+                } else {
+                    radBarang.checked = true;
+                    radFaktur.disabled = true;
+                    radBarang.disabled = false;
+                }
+                if (isCikokol) {
+                    hideEl(document.getElementById('dispatch-task-type-group')?.parentElement);
+                    hideEl(document.getElementById('dispatch-faktur-note-container'));
+                }
+                if (typeof onDispatchTaskTypeChange === 'function') onDispatchTaskTypeChange();
+            }
+        }
+
+        const activeSection = document.querySelector('.view-section.active');
+        const allowedPMViews = isScopedSubAdmin
+            ? new Set(['view-dashboard', 'view-monitor', 'view-dispatch', 'view-courier-audit', 'view-pod-archive'])
+            : new Set(['view-dashboard', 'view-monitor', 'view-dispatch', 'view-courier-audit', 'view-pod-archive', 'view-settings']);
+        if (canSeeFleetInventory) allowedPMViews.add('view-fleet-inventory');
+        if (activeSection && !allowedPMViews.has(activeSection.id) && typeof switchTab === 'function') {
             switchTab('dashboard');
         }
     } else if (r === 'sales_admin' || r === 'sales') {
@@ -2960,14 +3724,26 @@ function renderManageCouriersList() {
     container.innerHTML = '';
     checkAccountDeletionPermission();
 
-    const sortedCouriers = [...MASTER_COURIERS].sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
+    const activeBranch = (typeof getActiveBranchId === 'function') ? getActiveBranchId() : 'all';
+    const sortedCouriers = MASTER_COURIERS
+        .filter(c => {
+            if (!activeBranch || activeBranch === 'all') return true;
+            if (typeof isCourierInActiveBranch === 'function') return isCourierInActiveBranch(c.defaultUid);
+            return normalizeAppBranchId(c.branchId, 'pusat') === activeBranch;
+        })
+        .sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
 
     sortedCouriers.forEach(c => {
         const id = c.defaultUid;
         const name = c.displayName;
-        const roleBadge = c.role === 'driver'
-            ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size:0.65rem;">Driver Mobil</span>'
-            : '<span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-0.5" style="font-size:0.65rem;">Kurir Motor</span>';
+        const cType = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeCourierType === 'function')
+            ? window.PasarMingguScope.normalizeCourierType(c)
+            : (c.courierType === 'tukar_faktur' ? 'tukar_faktur' : 'barang');
+        const roleBadge = cType === 'tukar_faktur'
+            ? '<span class="badge px-2 py-0.5" style="font-size:0.65rem;background:#F3E8FF;color:#6B21A8;border:1px solid #D8B4FE;">Tukar Faktur</span>'
+            : (c.role === 'driver'
+                ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size:0.65rem;">Driver Mobil</span>'
+                : '<span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-0.5" style="font-size:0.65rem;">Kurir Motor</span>');
 
         container.innerHTML += `
             <div class="d-flex align-items-center justify-content-between p-3 border rounded-3 mb-2 bg-light">
@@ -3011,35 +3787,56 @@ async function promptEditCourierName(id, currentName) {
 }
 
 function buildCourierOptgroupHtml(placeholderText = '-- Pilih Kurir Pengantaran --', valueKey = 'defaultUid') {
-    const kurirs = MASTER_COURIERS.filter(c => c.role === 'kurir').sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
-    const drivers = MASTER_COURIERS.filter(c => c.role === 'driver').sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
+    const activeBranch = (typeof getActiveBranchId === 'function') ? getActiveBranchId() : 'all';
+    const scopedCouriers = MASTER_COURIERS.filter(c => {
+        if (!activeBranch || activeBranch === 'all') return true;
+        if (typeof isCourierInActiveBranch === 'function') {
+            return isCourierInActiveBranch(c.defaultUid);
+        }
+        return normalizeAppBranchId(c.branchId, 'pusat') === activeBranch;
+    });
+
+    const getType = (c) => {
+        if (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeCourierType === 'function') {
+            return window.PasarMingguScope.normalizeCourierType(c);
+        }
+        return c.courierType === 'tukar_faktur' ? 'tukar_faktur' : 'barang';
+    };
+
+    const sortByName = (a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' });
+    const tukarFakturs = scopedCouriers.filter(c => getType(c) === 'tukar_faktur').sort(sortByName);
+    const kurirBarangMotor = scopedCouriers.filter(c => getType(c) !== 'tukar_faktur' && c.role === 'kurir').sort(sortByName);
+    const kurirBarangMobil = scopedCouriers.filter(c => getType(c) !== 'tukar_faktur' && c.role === 'driver').sort(sortByName);
 
     const options = [];
     if (placeholderText) {
         options.push(`<option value="">${placeholderText}</option>`);
     }
 
-    options.push(`<optgroup label="Kurir Motor (${kurirs.length} Personil)">`);
-    kurirs.forEach(c => {
-        const val = valueKey === 'canonicalId' ? c.canonicalId : (valueKey === 'displayName' ? c.displayName : c.defaultUid);
-        const avatar = getCourierPhoto(c.canonicalId, c.displayName) || '';
-        options.push(`<option value="${escapeCourierText(val)}" data-avatar="${avatar}">${escapeCourierText(c.displayName)}</option>`);
-    });
-    options.push(`</optgroup>`);
+    const pushGroup = (label, list) => {
+        if (!list.length) return;
+        options.push(`<optgroup label="${label} (${list.length} Personil)">`);
+        list.forEach(c => {
+            const val = valueKey === 'canonicalId' ? c.canonicalId : (valueKey === 'displayName' ? c.displayName : c.defaultUid);
+            const avatar = getCourierPhoto(c.canonicalId, c.displayName) || '';
+            options.push(`<option value="${escapeCourierText(val)}" data-avatar="${avatar}">${escapeCourierText(c.displayName)}</option>`);
+        });
+        options.push(`</optgroup>`);
+    };
 
-    options.push(`<optgroup label="Driver Mobil (${drivers.length} Personil)">`);
-    drivers.forEach(c => {
-        const val = valueKey === 'canonicalId' ? c.canonicalId : (valueKey === 'displayName' ? c.displayName : c.defaultUid);
-        const avatar = getCourierPhoto(c.canonicalId, c.displayName) || '';
-        options.push(`<option value="${escapeCourierText(val)}" data-avatar="${avatar}">${escapeCourierText(c.displayName)}</option>`);
-    });
-    options.push(`</optgroup>`);
+    pushGroup('Kurir Barang — Motor', kurirBarangMotor);
+    pushGroup('Kurir Barang — Mobil', kurirBarangMobil);
+    pushGroup('Kurir Tukar Faktur', tukarFakturs);
 
     return options.join('');
 }
 window.buildCourierOptgroupHtml = buildCourierOptgroupHtml;
 
 function renderCourierOptions() {
+    const recentCarrierSel = document.getElementById('recent-carrier-filter');
+    if (recentCarrierSel) recentCarrierSel.dataset.branchKey = '';
+    const archiveCourierSel = document.getElementById('archive-courier-filter');
+    if (archiveCourierSel) archiveCourierSel.dataset.branchKey = '';
     const sel = document.getElementById('sel-courier'); if(!sel) return;
     const currentVal = sel.value;
 
@@ -3090,6 +3887,9 @@ function initRtdbListener(targetUid) {
     rtdbLiveLocationRef = activeRtdb.ref('courier_live_location');
     rtdbLiveLocationHandler = snap => {
         currentOnlineCouriers = snap.val() || {};
+        if (typeof syncPasarMingguStationaryAlerts === 'function') {
+            syncPasarMingguStationaryAlerts(false);
+        }
         if (window.AdminRuntime) window.AdminRuntime.schedule('gps');
         else {
             updateGlobalStats({telemetryOnly: true});
@@ -3225,6 +4025,19 @@ function initTripsSnapshot() {
         const trips = [];
         const pool = [];
         tripsDocCache.forEach(t => {
+            const normTripBranch = typeof normalizeAppBranchId === 'function'
+                ? normalizeAppBranchId(t.branchId, '')
+                : String(t.branchId || '').toLowerCase().trim();
+            if (
+                (normTripBranch === 'pasar_minggu' || normTripBranch === 'cikokol') &&
+                !t.courierId &&
+                t.previousCourierId &&
+                (t.status === 'pending_approval' || (Array.isArray(t.destinations) && t.destinations.some(d => d && d.status === 'pending_approval')))
+            ) {
+                t.courierId = t.previousCourierId;
+                if (!t.courierName && t.previousCourierName) t.courierName = t.previousCourierName;
+                if (t.status === 'pending_approval') t.status = 'in_progress';
+            }
             if (t.status === 'pool' || (!t.courierId && !['completed','done','delivered'].includes(t.status))) { pool.push(t); return; }
             if (t.status === 'assigned') {
                 t.status = 'in_progress';
@@ -3356,6 +4169,7 @@ function updateGlobalStats(options = {}) {
         const couriersWithActiveTrip = new Set();
 
         const selectedCarrier = document.getElementById('recent-carrier-filter')?.value || "all";
+        const selectedTaskType = document.getElementById('recent-task-type-filter')?.value || "all";
         const startDateVal = document.getElementById('recent-start-date')?.value;
         const endDateVal = document.getElementById('recent-end-date')?.value;
 
@@ -3412,6 +4226,10 @@ function updateGlobalStats(options = {}) {
                     courierInfo.canonicalId !== filterInfo.canonicalId) {
                     return false;
                 }
+            }
+
+            if (selectedTaskType !== "all" && window.PasarMingguScope && typeof window.PasarMingguScope.matchesTaskTypeFilter === 'function') {
+                if (!window.PasarMingguScope.matchesTaskTypeFilter(t, selectedTaskType)) return false;
             }
 
             if (filterStartMs > 0 && !isTripInDateRange(t, filterStartMs, filterEndMs)) {
@@ -4026,6 +4844,16 @@ async function submitTrip() {
         }
 
         const cName = cid ? ((typeof getCourierDisplayName === 'function' ? getCourierDisplayName(cid) : '') || (registeredUsers[cid] || '')) : '';
+        const isCikokolSession = typeof isCikokolAdmin === 'function' && isCikokolAdmin();
+        const selectedTaskType = isCikokolSession ? 'barang' : getSelectedDispatchTaskType();
+        const fakturNoteEl = document.getElementById('dispatch-faktur-note');
+        const fakturNoteVal = (!isCikokolSession && selectedTaskType === 'tukar_faktur' && fakturNoteEl) ? String(fakturNoteEl.value || '').trim() : '';
+        const dispatchCourierObj = (typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects && cid) ? registeredUsersObjects[cid] : MASTER_COURIERS.find(c => c.defaultUid === cid);
+        const isEmergencyCross = cid && window.PasarMingguScope && typeof window.PasarMingguScope.isCrossAssignment === 'function'
+            ? window.PasarMingguScope.isCrossAssignment(dispatchCourierObj || {}, selectedTaskType)
+            : false;
+        const activeBranchForTrip = getActiveBranchId();
+        const resolvedTripBranch = (!activeBranchForTrip || activeBranchForTrip === 'all') ? 'pusat' : activeBranchForTrip;
 
         await activeDb.collection('trips').doc(id).set({
             tripId: id,
@@ -4036,13 +4864,16 @@ async function submitTrip() {
             vehicleType: vehicleType,
             vehiclePlate: assignedVehiclePlate,
             vehicleName: assignedVehicleName,
+            taskType: selectedTaskType,
+            fakturNote: fakturNoteVal,
+            isEmergencyCrossAssignment: isEmergencyCross,
             status: statusToUse,
             region: tripRegion,
             date: firebase.firestore.Timestamp.now(),
             acceptedTime: firebase.firestore.Timestamp.now(),
             adminBulkSjUrl: adminBulkSjUrl,
             adminBulkSjUrls: adminBulkSjUrls,
-            branchId: getActiveBranchId(),
+            branchId: resolvedTripBranch,
             destinations: tripQueue.map((d, i) => ({
                 deliveryId: d.deliveryId || DeliveryIdentity.newId(),
                 stopIndex: i + 1,
@@ -4054,6 +4885,8 @@ async function submitTrip() {
                 latitude: parseFloat(d.lat !== undefined ? d.lat : (d.latitude || -6.2088)),
                 longitude: parseFloat(d.lng !== undefined ? d.lng : (d.longitude || 106.8456)),
                 status: "pending",
+                taskType: selectedTaskType,
+                fakturNote: fakturNoteVal,
                 proofPhotoUrl: "",
                 proofPhotoSj: "",
                 proofPhotoItems: [],
@@ -4074,6 +4907,10 @@ async function submitTrip() {
         renderQueue();
         if (cidEl) cidEl.value = "";
         if (sjFileEl) sjFileEl.value = "";
+        if (fakturNoteEl) fakturNoteEl.value = "";
+        const radBarang = document.getElementById('task-type-barang');
+        if (radBarang) radBarang.checked = true;
+        if (typeof onDispatchTaskTypeChange === 'function') onDispatchTaskTypeChange();
         const fSel = document.getElementById('dispatch-fleet-vehicle-select');
         if (fSel) fSel.value = "";
         const fCont = document.getElementById('dispatch-fleet-vehicle-container');
@@ -4160,6 +4997,7 @@ function updateMonitorSuggestions() {
 
     for (const id in registeredUsers) {
         if (!isCourierUser(id)) continue;
+        if (typeof isCourierInActiveBranch === 'function' && !isCourierInActiveBranch(id)) continue;
         const name = registeredUsers[id];
         const hasTrip = allCurrentTrips.some(t => t.courierId === id);
         if (hasTrip || currentOnlineCouriers[id]) {
@@ -4168,6 +5006,7 @@ function updateMonitorSuggestions() {
     }
 
     allCurrentTrips.forEach(t => {
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
         items.add(t.id);
         if (t.destinations) {
             t.destinations.forEach(d => items.add(d.locationName));
@@ -4244,9 +5083,11 @@ function renderMonitorUI(filter) {
     // Only today's deliveries; GPS/status updates must not revive old assignments.
     allCurrentTrips.forEach(t => {
         if (!t || t.status === 'pool' || !isMonitorTripToday(t, refNow)) return;
+        if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) return;
 
         const cId = t.courierId;
         if (!cId) return;
+        if (typeof isCourierInActiveBranch === 'function' && !isCourierInActiveBranch(cId)) return;
         const cName = registeredUsers[cId] || (typeof getCourierDisplayName === 'function' ? getCourierDisplayName(cId) : '') || t.driver || t.courierName || '';
         
         // HAPUS / HIDE NON-MASTER / ANONYMOUS "Carrier (...)"
@@ -4707,26 +5548,17 @@ function openAuditSjModal(tripId) {
         if (trip.destinations) {
             trip.destinations.forEach((d, idx) => {
                 const locName = d.locationName || `Stop ${d.stopIndex || (idx + 1)}`;
-                if (d.proofPhotoSj) {
-                    const firstUrl = safeSplitPhotoUrls(d.proofPhotoSj)[0];
-                    if (firstUrl) {
-                        podSjItems.push({
-                            url: firstUrl,
-                            stopName: locName,
-                            stopIndex: d.stopIndex || (idx + 1),
-                            status: d.status
-                        });
-                    }
-                } else if (d.proofPhotoUrl) {
-                    const firstUrl = safeSplitPhotoUrls(d.proofPhotoUrl)[0];
-                    if (firstUrl) {
-                        podSjItems.push({
-                            url: firstUrl,
-                            stopName: locName,
-                            stopIndex: d.stopIndex || (idx + 1),
-                            status: d.status
-                        });
-                    }
+                const extracted = extractDestinationPhotos(d, trip);
+                const sjUrls = extracted.sjUrls && extracted.sjUrls.length > 0
+                    ? extracted.sjUrls
+                    : (d.proofPhotoUrl ? safeSplitPhotoUrls(d.proofPhotoUrl) : []);
+                if (sjUrls.length > 0) {
+                    podSjItems.push({
+                        urls: sjUrls,
+                        stopName: locName,
+                        stopIndex: d.stopIndex || (idx + 1),
+                        status: d.status
+                    });
                 }
             });
         }
@@ -4734,17 +5566,23 @@ function openAuditSjModal(tripId) {
         if (podSjItems.length === 0) {
             courierContainer.innerHTML = `<div class="text-muted extra-small py-5 text-center"><i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i> Belum ada foto POD Surat Jalan terkirim dari kurir.</div>`;
         } else {
-            courierContainer.innerHTML = podSjItems.map(p => `
-                <div class="card border rounded-3 p-2 bg-white shadow-2fs mb-2 text-start">
-                    <div class="d-flex align-items-center gap-3">
-                        <img src="${p.url}" onerror="this.onerror=null; this.src='https://placehold.co/100x100?text=Gambar+Rusak';" class="rounded-2 cursor-pointer border flex-shrink-0" style="width: 85px; height: 85px; object-fit: cover;" onclick="openPoDModal('${p.url}')" title="Klik untuk memperbesar">
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="fw-bold extra-small text-dark text-truncate">Stop #${p.stopIndex}: ${p.stopName}</div>
-                            <span class="badge bg-success text-white extra-small fw-bold mt-1" style="font-size:0.65rem;"><i class="bi bi-check-circle me-1"></i> Terkirim / POD Verified</span>
-                        </div>
+            courierContainer.innerHTML = podSjItems.map(p => {
+                const combined = p.urls.join(',');
+                const thumbsHtml = p.urls.map((u, uIdx) => `
+                    <div class="position-relative d-inline-block flex-shrink-0">
+                        <img src="${u}" onerror="this.onerror=null; this.src='https://placehold.co/100x100?text=Gambar+Rusak';" class="rounded-2 cursor-pointer border" style="width: 72px; height: 72px; object-fit: cover;" onclick="openPoDModal('${combined}')" title="Klik untuk memperbesar SJ #${uIdx + 1}">
+                        ${p.urls.length > 1 ? `<span class="position-absolute bottom-0 start-0 m-1 badge bg-dark bg-opacity-75 text-white" style="font-size:0.6rem;padding:2px 5px;">#${uIdx + 1}</span>` : ''}
                     </div>
-                </div>
-            `).join('');
+                `).join('');
+                return `
+                <div class="card border rounded-3 p-2 bg-white shadow-2fs mb-2 text-start">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="fw-bold extra-small text-dark text-truncate">Stop #${p.stopIndex}: ${p.stopName}</div>
+                        <span class="badge bg-success text-white extra-small fw-bold" style="font-size:0.65rem;"><i class="bi bi-check-circle me-1"></i> ${p.urls.length} SJ Verified</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">${thumbsHtml}</div>
+                </div>`;
+            }).join('');
         }
     }
 
@@ -5105,6 +5943,7 @@ function executeRenderRecentShipments(filter = null) {
     const rawSearch = (typeof filter === 'string' ? filter : (document.getElementById('recent-shipment-search')?.value || "")).toLowerCase().trim();
     const selectedStatus = document.getElementById('recent-status-filter')?.value || "all";
     const selectedCarrier = document.getElementById('recent-carrier-filter')?.value || "all";
+    const selectedTaskType = document.getElementById('recent-task-type-filter')?.value || "all";
     const startDateVal = document.getElementById('recent-start-date')?.value;
     const endDateVal = document.getElementById('recent-end-date')?.value;
 
@@ -5149,6 +5988,9 @@ function executeRenderRecentShipments(filter = null) {
         if (!t || t.status === 'pool') return;
         if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) {
             return;
+        }
+        if (selectedTaskType !== "all" && window.PasarMingguScope && typeof window.PasarMingguScope.matchesTaskTypeFilter === 'function') {
+            if (!window.PasarMingguScope.matchesTaskTypeFilter(t, selectedTaskType)) return;
         }
 
         const courierIdStr = t.courierId || '';
@@ -5284,16 +6126,23 @@ function executeRenderRecentShipments(filter = null) {
                         vehiclePlate: d.vehiclePlate || t.vehiclePlate || '',
                         vehicleName: d.vehicleName || t.vehicleName || '',
                         eta: timeStr,
+                        branchId: (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function')
+                            ? window.PasarMingguScope.normalizeBranchId(t.branchId || d.branchId || 'pusat')
+                            : (t.branchId || d.branchId || 'pusat'),
                         proofSjUrl: photos.sjUrl,
+                        proofSjUrls: photos.sjUrls || safeSplitPhotoUrls(photos.sjUrl),
                         proofItemUrl: photos.itemUrl,
-                        proofUrl: d.proofPhotoUrl || photos.sjUrl || photos.itemUrl || ''
+                        proofItemUrls: photos.itemUrls || safeSplitPhotoUrls(photos.itemUrl),
+                        proofUrl: d.proofPhotoUrl || photos.sjUrl || photos.itemUrl || '',
+                        taskType: (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeTaskType === 'function') ? window.PasarMingguScope.normalizeTaskType(d.taskType || t) : (t.taskType || 'barang'),
+                        fakturNote: d.fakturNote || t.fakturNote || ''
                     });
                 }
             });
         }
     });
 
-    const isFiltered = !!(volumeSelection || startDateVal || endDateVal || selectedStatus !== 'all' || selectedCarrier !== 'all' || rawSearch.length > 0 || (document.getElementById('recent-date-filter')?.value && document.getElementById('recent-date-filter')?.value !== 'today'));
+    const isFiltered = !!(volumeSelection || startDateVal || endDateVal || selectedStatus !== 'all' || selectedCarrier !== 'all' || selectedTaskType !== 'all' || rawSearch.length > 0 || (document.getElementById('recent-date-filter')?.value && document.getElementById('recent-date-filter')?.value !== 'today'));
     const rowsToRender = isFiltered ? shipmentRows : shipmentRows.slice(0, 500);
 
     if (window.BulkAssignment) BulkAssignment.sync(rowsToRender);
@@ -5308,8 +6157,14 @@ function executeRenderRecentShipments(filter = null) {
     }
 
     const carrierSelect = document.getElementById('recent-carrier-filter');
-    if (carrierSelect && carrierSelect.options.length <= 1) {
+    const activeBranchId = (typeof getActiveBranchId === 'function') ? getActiveBranchId() : 'all';
+    const activeBranchKey = `${activeBranchId}:${typeof getActiveTaskTypeScope === 'function' ? getActiveTaskTypeScope() : 'all'}`;
+    if (carrierSelect && (carrierSelect.dataset.branchKey !== activeBranchKey || carrierSelect.options.length <= 1)) {
+        const curCarrierVal = carrierSelect.value || 'all';
         carrierSelect.innerHTML = '<option value="all">Semua Personil</option>' + buildCourierOptgroupHtml('', 'canonicalId');
+        carrierSelect.dataset.branchKey = activeBranchKey;
+        const hasOption = Array.from(carrierSelect.options).some(opt => opt.value === curCarrierVal);
+        carrierSelect.value = hasOption ? curCarrierVal : 'all';
     }
 
     if (shipmentRows.length === 0) {
@@ -5375,39 +6230,76 @@ function executeRenderRecentShipments(filter = null) {
         const uploadBtn = canManage ? `<button class="btn btn-sm btn-link text-primary p-0 ms-1 text-decoration-none" onclick="openManualUploadModal('${s.tripId}', ${s.stopIndex}, '${s.destinationName.replace(/'/g, "\\'")}')" title="Upload Foto PoD Manual Admin"><i class="bi bi-upload"></i></button>` : '';
 
         let podCellHtml = '';
-        const allPhotosList = [];
-        if (s.proofSjUrl) {
-            safeSplitPhotoUrls(s.proofSjUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
-        }
-        if (s.proofItemUrl) {
-            safeSplitPhotoUrls(s.proofItemUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
-        }
-        if (s.proofUrl) {
-            safeSplitPhotoUrls(s.proofUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+        const sjUrls = Array.isArray(s.proofSjUrls) && s.proofSjUrls.length > 0
+            ? s.proofSjUrls
+            : safeSplitPhotoUrls(s.proofSjUrl);
+        const itemUrls = Array.isArray(s.proofItemUrls) && s.proofItemUrls.length > 0
+            ? s.proofItemUrls
+            : safeSplitPhotoUrls(s.proofItemUrl);
+        const isPmRow = (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(typeof currentUserRole !== 'undefined' ? currentUserRole : '', typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : ''))
+            || (typeof isCikokolAdmin === 'function' && isCikokolAdmin(typeof currentUserRole !== 'undefined' ? currentUserRole : '', typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : ''))
+            || Boolean(window.PasarMingguScope && typeof window.PasarMingguScope.isPasarMingguBranch === 'function' && window.PasarMingguScope.isPasarMingguBranch(s.branchId))
+            || Boolean(window.PasarMingguScope && typeof window.PasarMingguScope.isCikokolBranch === 'function' && window.PasarMingguScope.isCikokolBranch(s.branchId));
+
+        if (isPmRow || sjUrls.length > 1) {
+            const sjSlotHtml = sjUrls.length > 0 ? `
+                <div class="position-relative d-inline-block flex-shrink-0" style="width:42px;height:42px;">
+                    <img src="${escapeCourierText(sjUrls[0])}" alt="Surat Jalan (${sjUrls.length})" style="width:42px; height:42px; border-radius:8px; object-fit:cover; border:1px solid #93c5fd; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(sjUrls.join(','))}" title="Klik untuk melihat ${sjUrls.length} foto Surat Jalan">
+                    <span class="position-absolute bottom-0 end-0 badge rounded-pill ${sjUrls.length > 1 ? 'bg-primary' : 'bg-dark bg-opacity-75'} text-white" style="font-size:0.58rem;padding:2px 4px;transform:translate(18%,15%);border:1px solid #fff;">${sjUrls.length > 1 ? `SJ ${sjUrls.length}` : 'SJ'}</span>
+                </div>` : '';
+            const itemOnlyUrls = itemUrls.filter(u => !sjUrls.includes(u));
+            const fallbackItemUrl = itemOnlyUrls[0] || (sjUrls.length === 0 ? safeSplitPhotoUrls(s.proofUrl)[0] : '');
+            const itemSlotHtml = fallbackItemUrl ? `
+                <div class="position-relative d-inline-block flex-shrink-0" style="width:42px;height:42px;">
+                    <img src="${escapeCourierText(fallbackItemUrl)}" alt="Fisik Barang" style="width:42px; height:42px; border-radius:8px; object-fit:cover; border:1px solid #86efac; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(fallbackItemUrl)}" title="Klik untuk melihat foto fisik barang">
+                    <span class="position-absolute bottom-0 end-0 badge rounded-pill bg-success text-white" style="font-size:0.56rem;padding:2px 4px;transform:translate(18%,15%);border:1px solid #fff;">Brg</span>
+                </div>` : '';
+            if (sjSlotHtml || itemSlotHtml) {
+                podCellHtml = `
+                    <div class="d-inline-flex align-items-center gap-2">
+                        ${sjSlotHtml}
+                        ${itemSlotHtml}
+                        ${uploadBtn}
+                    </div>`;
+            }
+        } else {
+            const allPhotosList = [];
+            if (s.proofSjUrl) {
+                safeSplitPhotoUrls(s.proofSjUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+            }
+            if (s.proofItemUrl) {
+                safeSplitPhotoUrls(s.proofItemUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+            }
+            if (s.proofUrl) {
+                safeSplitPhotoUrls(s.proofUrl).forEach(u => { if (u && !allPhotosList.includes(u)) allPhotosList.push(u); });
+            }
+
+            if (allPhotosList.length > 0) {
+                const photoThumbnails = allPhotosList.map((url, index) => `
+                    <img src="${escapeCourierText(url)}" alt="Bukti foto ${index + 1}" style="width:40px; height:40px; min-width:40px; flex-shrink:0; border-radius:6px; object-fit:cover; border:1px solid #cbd5e1; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(url)}" title="Klik untuk perbesar bukti foto ${index + 1}">
+                `).join('');
+                podCellHtml = `
+                    <div class="d-inline-flex align-items-center gap-2">
+                        ${photoThumbnails}
+                        ${uploadBtn}
+                    </div>`;
+            }
         }
 
-        if (allPhotosList.length > 0) {
-            const allUrlsCombined = allPhotosList.join(',');
-            const photoThumbnails = allPhotosList.map((url, index) => `
-                <img src="${escapeCourierText(url)}" alt="Bukti foto ${index + 1}" style="width:40px; height:40px; min-width:40px; flex-shrink:0; border-radius:6px; object-fit:cover; border:1px solid #cbd5e1; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${escapeCourierText(url)}" title="Klik untuk perbesar bukti foto ${index + 1}">
-            `).join('');
-            podCellHtml = `
-                <div class="d-inline-flex align-items-center gap-2">
-                    ${photoThumbnails}
-                    ${uploadBtn}
-                </div>`;
-        } else if (s.pendingProofPhotoUrl) {
-            const pendImg = safeSplitPhotoUrls(s.pendingProofPhotoUrl)[0] || '';
-            podCellHtml = `
-                <div class="d-inline-flex align-items-center gap-1.5">
-                    ${pendImg ? `<img src="${pendImg}" alt="Tutup" style="width:28px; height:28px; border-radius:6px; object-fit:cover; border:1px solid #fca5a5; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Klik untuk perbesar">` : ''}
-                    <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-inline-flex align-items-center gap-1 shadow-2xs" style="font-size:0.72rem; border-radius:6px;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Lihat Foto Lokasi Tutup">
-                        <i class="bi bi-exclamation-triangle-fill"></i> Foto Tutup
-                    </button>
-                    ${uploadBtn}
-                </div>`;
-        } else {
-            podCellHtml = `<div class="d-inline-flex align-items-center">${uploadBtn}</div>`;
+        if (!podCellHtml) {
+            if (s.pendingProofPhotoUrl) {
+                const pendImg = safeSplitPhotoUrls(s.pendingProofPhotoUrl)[0] || '';
+                podCellHtml = `
+                    <div class="d-inline-flex align-items-center gap-1.5">
+                        ${pendImg ? `<img src="${pendImg}" alt="Tutup" style="width:28px; height:28px; border-radius:6px; object-fit:cover; border:1px solid #fca5a5; cursor:pointer;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Klik untuk perbesar">` : ''}
+                        <button type="button" class="btn btn-xs btn-outline-danger fw-bold py-1 px-2 d-inline-flex align-items-center gap-1 shadow-2xs" style="font-size:0.72rem; border-radius:6px;" onclick="openPoDModal(this.dataset.url)" data-url="${s.pendingProofPhotoUrl.replace(/"/g, '&quot;')}" title="Lihat Foto Lokasi Tutup">
+                            <i class="bi bi-exclamation-triangle-fill"></i> Foto Tutup
+                        </button>
+                        ${uploadBtn}
+                    </div>`;
+            } else {
+                podCellHtml = `<div class="d-inline-flex align-items-center">${uploadBtn}</div>`;
+            }
         }
 
         let statusBadgeHtml = `<span class="badge-pill badge-${s.statusClass} fw-normal">${s.status}</span>`;
@@ -5459,10 +6351,13 @@ function executeRenderRecentShipments(filter = null) {
                         <i class="bi bi-trash"></i>
                     </button>
                 </div>` : '<span class="text-muted extra-small">View</span>';
+        const taskTypeBadgeHtml = s.taskType === 'tukar_faktur'
+            ? `<span class="badge ms-1" style="background:#F3E8FF;color:#6B21A8;border:1px solid #D8B4FE;font-size:10px;font-weight:600;vertical-align:middle;" title="${escapeCourierText(s.fakturNote || 'Tukar Faktur')}">Tukar Faktur</span>`
+            : '';
         rowsHtml.push(`<tr ${trStyle}>
             ${selectionCell}
             <td class="fw-normal text-muted extra-small text-nowrap" style="white-space: nowrap;">${s.dateStr}</td>
-            <td class="fw-medium font-monospace text-dark text-nowrap" style="font-weight: 500 !important; font-size: 12.5px; white-space: nowrap;">${s.noSJ && s.noSJ !== '-' ? (s.sjDisplay || s.noSJ) : '<span class="text-muted">-</span>'}${s.sjIdentityNeedsReview ? '<div class="text-warning" style="font-family:var(--font-sans);font-size:11px;white-space:normal" title="Tautan SJ lama belum terverifikasi dengan tujuan ini. Periksa toko dan alamat pada SJ asli.">Periksa tujuan SJ</div>' : ''}</td>
+            <td class="fw-medium font-monospace text-dark text-nowrap" style="font-weight: 500 !important; font-size: 12.5px; white-space: nowrap;">${s.noSJ && s.noSJ !== '-' ? (s.sjDisplay || s.noSJ) : '<span class="text-muted">-</span>'}${taskTypeBadgeHtml}${s.sjIdentityNeedsReview ? '<div class="text-warning" style="font-family:var(--font-sans);font-size:11px;white-space:normal" title="Tautan SJ lama belum terverifikasi dengan tujuan ini. Periksa toko dan alamat pada SJ asli.">Periksa tujuan SJ</div>' : ''}</td>
             <td class="text-muted extra-small text-nowrap" style="white-space: nowrap;">${s.adminSJ && s.adminSJ !== '-' ? escHtml(s.adminSJ) : '<span class="text-muted">-</span>'}</td>
             <td>
                 <div class="d-flex align-items-center gap-1"><div class="fw-medium text-dark text-truncate" style="max-width:200px" title="${escapeCourierText(s.customer || s.destinationName)}">${escHtml(s.customer || s.destinationName)}</div></div>
@@ -5523,6 +6418,7 @@ function resetRecentFilters() {
     const sSearch = document.getElementById('recent-shipment-search');
     const sStatus = document.getElementById('recent-status-filter');
     const sCarrier = document.getElementById('recent-carrier-filter');
+    const sTaskType = document.getElementById('recent-task-type-filter');
     const sDate = document.getElementById('recent-date-filter');
     const sStart = document.getElementById('recent-start-date');
     const sEnd = document.getElementById('recent-end-date');
@@ -5532,6 +6428,10 @@ function resetRecentFilters() {
     if (sSearch) sSearch.value = "";
     if (sStatus) sStatus.value = "all";
     if (sCarrier) sCarrier.value = "all";
+    if (sTaskType) {
+        const lockedScope = (typeof getActiveTaskTypeScope === 'function') ? getActiveTaskTypeScope() : 'all';
+        sTaskType.value = (sTaskType.disabled && lockedScope !== 'all') ? lockedScope : 'all';
+    }
     if (sDate) sDate.value = "today";
     if (sStart) sStart.value = todayStr;
     if (sEnd) sEnd.value = todayStr;
@@ -5634,6 +6534,68 @@ async function saveAdminChangedVehicle() {
 }
 window.saveAdminChangedVehicle = saveAdminChangedVehicle;
 
+function isPasarMingguManualUploadContext(tripId, stopIndex, locationName) {
+    const isPmAdmin = (typeof isPasarMingguAdmin === 'function')
+        && isPasarMingguAdmin(
+            typeof currentUserRole !== 'undefined' ? currentUserRole : '',
+            typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : ''
+        );
+    const tripMeta = Array.isArray(allCurrentTrips) ? allCurrentTrips.find(t => t.id === tripId || t.tripId === tripId) : null;
+    const isPmTrip = Boolean(
+        tripMeta && window.PasarMingguScope && typeof window.PasarMingguScope.isPasarMingguBranch === 'function'
+        && window.PasarMingguScope.isPasarMingguBranch(tripMeta.branchId)
+    );
+    let existingSjCount = 0;
+    if (tripMeta && Array.isArray(tripMeta.destinations)) {
+        const idx = (typeof DeliveryIdentity !== 'undefined')
+            ? DeliveryIdentity.destinationIndex(tripMeta.destinations, { stopIndex, destination: locationName })
+            : -1;
+        const dest = idx >= 0 ? tripMeta.destinations[idx] : tripMeta.destinations.find(d => Number(d.stopIndex) === Number(stopIndex));
+        if (dest) {
+            existingSjCount = extractDestinationPhotos(dest, tripMeta).sjUrls.length;
+        }
+    }
+    return { isPmUpload: isPmAdmin || isPmTrip, existingSjCount };
+}
+
+function updateManualUploadCategoryUi() {
+    const tripId = document.getElementById('upload-modal-trip-id')?.value || '';
+    const stopIndex = parseInt(document.getElementById('upload-modal-stop-index')?.value || '0', 10);
+    const locationName = document.getElementById('upload-modal-location-name')?.innerText || '';
+    const category = document.getElementById('upload-modal-category')?.value || 'sj';
+    const fileEl = document.getElementById('upload-modal-file');
+    const labelEl = document.getElementById('upload-modal-file-label');
+    const hintEl = document.getElementById('upload-modal-file-hint');
+    const { isPmUpload, existingSjCount } = isPasarMingguManualUploadContext(tripId, stopIndex, locationName);
+
+    if (!isPmUpload) {
+        if (fileEl) fileEl.multiple = true;
+        if (labelEl) labelEl.textContent = '2. Pilih File Foto Bukti (JPEG / PNG, Bisa >1)';
+        if (hintEl) { hintEl.textContent = ''; hintEl.classList.add('d-none'); }
+        return;
+    }
+
+    if (category === 'item') {
+        if (fileEl) {
+            fileEl.multiple = false;
+            fileEl.value = '';
+        }
+        if (labelEl) labelEl.textContent = '2. Pilih File Foto Barang (Maksimal 1 Foto)';
+        if (hintEl) {
+            hintEl.textContent = 'Pasar Minggu: Foto fisik barang maksimal 1 foto.';
+            hintEl.classList.remove('d-none');
+        }
+    } else {
+        if (fileEl) fileEl.multiple = true;
+        if (labelEl) labelEl.textContent = '2. Pilih File Foto Surat Jalan (Maksimal 5 Foto)';
+        if (hintEl) {
+            hintEl.textContent = `Pasar Minggu: Maksimal 5 foto Surat Jalan (saat ini ${existingSjCount}/5).`;
+            hintEl.classList.remove('d-none');
+        }
+    }
+}
+window.updateManualUploadCategoryUi = updateManualUploadCategoryUi;
+
 function openManualUploadModal(tripId, stopIndex, locationName) {
     const tripIdEl = document.getElementById('upload-modal-trip-id');
     const stopIdxEl = document.getElementById('upload-modal-stop-index');
@@ -5648,6 +6610,7 @@ function openManualUploadModal(tripId, stopIndex, locationName) {
     if (categoryEl) categoryEl.value = "sj";
     if (fileEl) fileEl.value = "";
     if (statusEl) statusEl.innerText = "";
+    updateManualUploadCategoryUi();
 
     const modalEl = document.getElementById('manualUploadModal');
     if (modalEl && typeof bootstrap !== 'undefined') {
@@ -5667,6 +6630,14 @@ async function submitManualUploadPhoto() {
 
     const fileList = Array.from(files);
     const totalFiles = fileList.length;
+    const modalLocNameForCheck = document.getElementById('upload-modal-location-name')?.innerText || '';
+    const { isPmUpload, existingSjCount } = isPasarMingguManualUploadContext(tripId, stopIndex, modalLocNameForCheck);
+    if (isPmUpload && category === 'item' && totalFiles > 1) {
+        return alert("Pasar Minggu: Foto fisik barang maksimal 1 foto.");
+    }
+    if (isPmUpload && category === 'sj' && (existingSjCount + totalFiles) > 5) {
+        return alert(`Pasar Minggu: Maksimal 5 foto Surat Jalan per pengiriman (sudah ada ${existingSjCount}, sisa slot ${Math.max(0, 5 - existingSjCount)}).`);
+    }
 
     if (btn) { 
         btn.disabled = true; 
@@ -5729,32 +6700,34 @@ async function submitManualUploadPhoto() {
             const updatedDests = destinations.map((d, index) => {
                 const isMatch = index === selectedIndex;
                 if (isMatch) {
-                    let existingSj = d.proofPhotoSj || '';
+                    let existingSjArr = [];
+                    safeSplitPhotoUrls(d.proofPhotoSjItems).forEach(u => { if (u && !existingSjArr.includes(u)) existingSjArr.push(u); });
+                    safeSplitPhotoUrls(d.proofPhotoSj).forEach(u => { if (u && !existingSjArr.includes(u)) existingSjArr.push(u); });
                     let existingItems = Array.isArray(d.proofPhotoItems) ? [...d.proofPhotoItems] : (typeof d.proofPhotoItems === 'string' && d.proofPhotoItems ? safeSplitPhotoUrls(d.proofPhotoItems) : []);
 
                     if (category === 'sj') {
-                        if (existingSj && existingSj.trim().length > 0) {
-                            const sjArr = safeSplitPhotoUrls(existingSj);
-                            uploadedUrls.forEach(u => { if (!sjArr.includes(u)) sjArr.push(u); });
-                            existingSj = sjArr.join(',');
-                        } else {
-                            existingSj = uploadedUrls.join(',');
-                        }
+                        uploadedUrls.forEach(u => { if (!existingSjArr.includes(u)) existingSjArr.push(u); });
                     } else if (category === 'item') {
-                        uploadedUrls.forEach(u => {
-                            if (!existingItems.includes(u)) existingItems.push(u);
-                        });
+                        if (isPmUpload) {
+                            existingItems = [uploadedUrls[0]];
+                        } else {
+                            uploadedUrls.forEach(u => {
+                                if (!existingItems.includes(u)) existingItems.push(u);
+                            });
+                        }
                     }
 
+                    const existingSj = existingSjArr.join(',');
                     const combined = [];
-                    if (existingSj) combined.push(existingSj);
-                    existingItems.forEach(u => { if (!combined.includes(u)) combined.push(u); });
+                    existingSjArr.forEach(u => { if (u && !combined.includes(u)) combined.push(u); });
+                    existingItems.forEach(u => { if (u && !combined.includes(u)) combined.push(u); });
 
                     return {
                         ...d,
                         status: "done",
                         completedTime: firebase.firestore.Timestamp.now(),
                         proofPhotoSj: existingSj,
+                        proofPhotoSjItems: existingSjArr,
                         proofPhotoItems: existingItems,
                         proofPhotoUrl: combined.join(',')
                     };
@@ -5853,6 +6826,7 @@ async function exportRecentShipmentsToExcel() {
     const rawSearch = (document.getElementById('recent-shipment-search')?.value || "").toLowerCase().trim();
     const selectedStatus = document.getElementById('recent-status-filter')?.value || "all";
     const selectedCarrier = document.getElementById('recent-carrier-filter')?.value || "all";
+    const selectedTaskType = document.getElementById('recent-task-type-filter')?.value || "all";
     const startDateVal = document.getElementById('recent-start-date')?.value;
     const endDateVal = document.getElementById('recent-end-date')?.value;
 
@@ -5898,6 +6872,9 @@ async function exportRecentShipmentsToExcel() {
         if (!t || t.status === 'pool') return;
         if (typeof isTripInActiveBranch === 'function' && !isTripInActiveBranch(t)) {
             return;
+        }
+        if (selectedTaskType !== "all" && window.PasarMingguScope && typeof window.PasarMingguScope.matchesTaskTypeFilter === 'function') {
+            if (!window.PasarMingguScope.matchesTaskTypeFilter(t, selectedTaskType)) return;
         }
 
         const courierIdStr = t.courierId || '';
@@ -7223,8 +8200,13 @@ async function handleLogin(e) {
 }
 
 function loginAsLocalDemoAdmin() {
+    if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX) return;
     currentUserRole = 'super_admin';
     currentUserBranchId = 'pusat';
+    currentUserEmail = '';
+    window.currentUserEmail = '';
+    currentUserUid = '';
+    window.currentUserUid = '';
 
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
@@ -7261,6 +8243,14 @@ function applyCachedAdminProfile(cached) {
     if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
     if (cached.role) currentUserRole = cached.role;
     if (cached.branchId) currentUserBranchId = cached.branchId;
+    if (cached.uid) {
+        currentUserUid = String(cached.uid).trim();
+        window.currentUserUid = currentUserUid;
+    }
+    if (cached.email) {
+        currentUserEmail = String(cached.email).toLowerCase().trim();
+        window.currentUserEmail = currentUserEmail;
+    }
     const profileName = document.getElementById('profile-name');
     const profileRole = document.getElementById('profile-role');
     const profileAvatar = document.getElementById('profile-avatar');
@@ -7282,6 +8272,10 @@ function enterKawanLamaPresentationMode() {
     currentUserRole = 'kawan_lama';
     window.currentUserRole = 'kawan_lama';
     currentUserBranchId = 'pusat';
+    currentUserEmail = '';
+    window.currentUserEmail = '';
+    currentUserUid = '';
+    window.currentUserUid = '';
 
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
@@ -7365,13 +8359,28 @@ function initAuthListener() {
                         let uRole = (uData.role || '').toLowerCase();
                         let uEmail = (user.email || '').toLowerCase();
 
-                        if (!uRole || uRole === 'courier' || uRole === 'kurir' || uEmail.includes('pbseventeensc')) {
-                            if (uEmail.includes('sales')) {
+                        const inferredPM = (window.PasarMingguScope && typeof window.PasarMingguScope.inferRoleAndBranchFromEmail === 'function')
+                            ? window.PasarMingguScope.inferRoleAndBranchFromEmail(uEmail)
+                            : null;
+                        const inferredCikokol = (window.PasarMingguScope && typeof window.PasarMingguScope.inferCikokolRoleFromAuth === 'function')
+                            ? window.PasarMingguScope.inferCikokolRoleFromAuth(uEmail, user.uid)
+                            : null;
+
+                        if (user.uid === 'ekWW9ot1p7Rj7YcNIHnXUz2jMH92' || uEmail === 'admincikokol@gmail.com') {
+                            uRole = 'admin_cikokol';
+                        } else if (!uRole || uRole === 'courier' || uRole === 'kurir' || uEmail.includes('pbseventeensc')) {
+                            if (user.uid === 'pHWTAEX1SpXx879UQITljiho35x1') {
+                                uRole = 'purchasing';
+                            } else if (uEmail.includes('sales')) {
                                 uRole = 'sales_admin';
                             } else if (uEmail.includes('kawanlama') || uEmail.includes('kawan_lama') || uEmail.includes('klg')) {
                                 uRole = 'kawan_lama';
                             } else if (uEmail.includes('dm2')) {
                                 uRole = 'admin_dm2';
+                            } else if (inferredPM) {
+                                uRole = inferredPM.role;
+                            } else if (inferredCikokol) {
+                                uRole = inferredCikokol.role;
                             } else if (uEmail.includes('branch') || uEmail.includes('cikokol')) {
                                 uRole = 'branch_admin';
                             } else {
@@ -7380,14 +8389,42 @@ function initAuthListener() {
                         }
 
                         currentUserRole = uRole;
-                        currentUserBranchId = (uData.branchId || (uRole === 'admin_dm2' || uRole === 'dm2' ? 'dm2' : 'pusat')).toLowerCase();
+                        window.currentUserRole = uRole;
+                        currentUserEmail = uEmail;
+                        window.currentUserEmail = uEmail;
+                        currentUserUid = user.uid;
+                        window.currentUserUid = user.uid;
+                        const isCKLogin = isCikokolAdmin(uRole, uData.branchId || (inferredCikokol && inferredCikokol.branchId), user.uid, uEmail);
+                        const defaultBranch = (uRole === 'admin_dm2' || uRole === 'dm2')
+                            ? 'dm2'
+                            : (isPasarMingguAdmin(uRole, uData.branchId || (inferredPM && inferredPM.branchId))
+                                ? 'pasar_minggu'
+                                : (isCKLogin ? 'cikokol' : 'pusat'));
+                        currentUserBranchId = normalizeAppBranchId(uData.branchId || (inferredPM && inferredPM.branchId) || (inferredCikokol && inferredCikokol.branchId) || defaultBranch, defaultBranch);
+                        if (isPasarMingguAdmin(currentUserRole, currentUserBranchId)) {
+                            currentUserBranchId = 'pasar_minggu';
+                        } else if (isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail)) {
+                            currentUserBranchId = 'cikokol';
+                        }
 
                         applyRoleAccessControl();
 
                         const branchWrapper = document.getElementById('branch-selector-wrapper');
                         const branchSelect = document.getElementById('header-branch-filter');
 
-                        if (currentUserRole === 'branch_admin' || currentUserRole === 'branch') {
+                        if (isPasarMingguAdmin(currentUserRole, currentUserBranchId)) {
+                            const pmScope = getActiveTaskTypeScope();
+                            const pmSuffix = isPurchasingUser(currentUserRole, currentUserUid)
+                                ? ' &middot; Purchasing'
+                                : (pmScope === 'tukar_faktur' ? ' &middot; Finance' : (pmScope === 'barang' ? ' &middot; Barang' : ''));
+                            if (branchWrapper) {
+                                branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Pasar Minggu${pmSuffix}</span>`;
+                            }
+                        } else if (isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail)) {
+                            if (branchWrapper) {
+                                branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Cikokol</span>`;
+                            }
+                        } else if (currentUserRole === 'branch_admin' || currentUserRole === 'branch') {
                             const branchTitle = (uData.branchName || currentUserBranchId || 'Cikokol').toUpperCase();
                             if (branchWrapper) {
                                 branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang ${branchTitle}</span>`;
@@ -7404,23 +8441,24 @@ function initAuthListener() {
                             if (branchSelect) branchSelect.value = 'all';
                         }
 
-                        if (typeof switchBranchFilter === 'function') {
-                            switchBranchFilter(getActiveBranchId());
-                        }
-
                         const profileName = document.getElementById('profile-name');
                         const profileRole = document.getElementById('profile-role');
                         const profileAvatar = document.getElementById('profile-avatar');
 
+                        const isPM = isPasarMingguAdmin(currentUserRole, currentUserBranchId);
+                        const isCK = !isPM && isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail);
                         const roleDisplayName = getRoleDisplayName(currentUserRole);
                         let nameText = uData.name;
-                        if (!nameText || nameText.toLowerCase() === 'admin' || nameText.toLowerCase() === 'admin logistik' || currentUserRole === 'super_admin') {
-                            nameText = roleDisplayName;
+                        if (isPM || isCK || !nameText || nameText.toLowerCase() === 'admin' || nameText.toLowerCase() === 'admin logistik' || currentUserRole === 'super_admin') {
+                            nameText = (isCK && uData.name && !['admin', 'admin logistik'].includes(String(uData.name).toLowerCase())) ? uData.name : roleDisplayName;
                         }
 
                         if (profileName) profileName.innerText = nameText;
                         if (profileRole) {
-                            if (nameText.toLowerCase().includes('admin') && roleDisplayName.toLowerCase().includes('admin')) {
+                            if (isPM || isCK) {
+                                const emailLabel = escapeCourierText(uEmail || 'Online');
+                                profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1 text-truncate" style="color: #10B981; font-weight: 500; max-width: 150px;" title="${emailLabel}"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block; flex-shrink: 0;"></span><span class="text-truncate">${emailLabel}</span></span>`;
+                            } else if (nameText.toLowerCase().includes('admin') && roleDisplayName.toLowerCase().includes('admin')) {
                                 profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>Online</span>`;
                             } else {
                                 profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>${roleDisplayName}</span>`;
@@ -7441,6 +8479,7 @@ function initAuthListener() {
                         try {
                             localStorage.setItem('wtrack_cached_user_profile', JSON.stringify({
                                 uid: user.uid,
+                                email: uEmail,
                                 role: currentUserRole,
                                 branchId: currentUserBranchId,
                                 name: nameText,
@@ -7448,6 +8487,14 @@ function initAuthListener() {
                                 avatar: targetAvatar
                             }));
                         } catch(e) {}
+
+                        if (typeof switchBranchFilter === 'function') {
+                            try {
+                                switchBranchFilter(getActiveBranchId());
+                            } catch (err) {
+                                console.error('switchBranchFilter error:', err);
+                            }
+                        }
 
                         if (!doc.exists || !doc.data().role) {
                             currentDb.collection('users').doc(user.uid).set({
@@ -7470,6 +8517,10 @@ function initAuthListener() {
             } else {
                 detachRtdbListener();
                 currentOnlineCouriers = {};
+                currentUserEmail = '';
+                window.currentUserEmail = '';
+                currentUserUid = '';
+                window.currentUserUid = '';
                 accountDeletionAllowed = false;
                 accountDeletionCheckedFor = null;
                 if (loginScreen) loginScreen.style.setProperty('display', 'flex', 'important');
@@ -8136,12 +9187,16 @@ function renderPoDArchiveView(filter = "") {
     if (!grid) return;
 
     const archiveCourierSelect = document.getElementById('archive-courier-filter');
-    if (archiveCourierSelect && archiveCourierSelect.options.length <= 1) {
-        const curVal = archiveCourierSelect.value;
+    const activeBranchId = (typeof getActiveBranchId === 'function') ? getActiveBranchId() : 'all';
+    const activeBranchKey = `${activeBranchId}:${typeof getActiveTaskTypeScope === 'function' ? getActiveTaskTypeScope() : 'all'}`;
+    if (archiveCourierSelect && (archiveCourierSelect.dataset.branchKey !== activeBranchKey || archiveCourierSelect.options.length <= 1)) {
+        const curVal = archiveCourierSelect.value || 'all';
         let optHtml = '<option value="all">Semua Kurir & Driver</option>';
         optHtml += buildCourierOptgroupHtml('', 'canonicalId');
         archiveCourierSelect.innerHTML = optHtml;
-        if (curVal) archiveCourierSelect.value = curVal;
+        archiveCourierSelect.dataset.branchKey = activeBranchKey;
+        const hasOption = Array.from(archiveCourierSelect.options).some(opt => opt.value === curVal);
+        archiveCourierSelect.value = hasOption ? curVal : 'all';
     }
 
     const photos = collectPoDArchivePhotos();

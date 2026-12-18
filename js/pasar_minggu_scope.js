@@ -18,6 +18,11 @@
     const PASAR_MINGGU_PURCHASING_UID = 'pHWTAEX1SpXx879UQITljiho35x1';
     const ATHORI_UID = 'orS9eYipFvhkcaSSaPlEVSljHEP2';
     const PASAR_MINGGU_FLEET_ADMIN_EMAIL = 'adminpasming@gmail.com';
+    const CIKOKOL_BRANCH_ID = 'cikokol';
+    const CIKOKOL_BRANCH_NAME = 'Cikokol';
+    const CIKOKOL_ADMIN_ROLE = 'admin_cikokol';
+    const CIKOKOL_ADMIN_EMAIL = 'admincikokol@gmail.com';
+    const CIKOKOL_ADMIN_UID = 'ekWW9ot1p7Rj7YcNIHnXUz2jMH92';
     const PASAR_MINGGU_MAX_SJ_PHOTOS = 5;
     const PASAR_MINGGU_MAX_ITEM_PHOTOS = 1;
     const STATIONARY_THRESHOLD_MS = 30 * 60 * 1000;
@@ -69,6 +74,23 @@
         'purchasing_pasar_minggu',
         'admin_pasar_minggu_purchasing',
         'purchasing_pasming'
+    ]);
+
+    const CIKOKOL_ROLE_ALIASES = new Set([
+        'admin_cikokol',
+        'cikokol_admin',
+        'admin_kurir_cikokol',
+        'kurir_admin_cikokol',
+        'admin_barang_cikokol'
+    ]);
+
+    const CIKOKOL_ALLOWED_TABS = new Set([
+        'dashboard',
+        'monitor',
+        'dispatch',
+        'courier-audit',
+        'pod-archive',
+        'settings'
     ]);
 
     const PASAR_MINGGU_SUBADMIN_ALLOWED_TABS = new Set([
@@ -130,11 +152,52 @@
         return normalizeBranchId(branchId, '') === PASAR_MINGGU_BRANCH_ID;
     }
 
+    function isCikokolBranch(branchId) {
+        return normalizeBranchId(branchId, '') === CIKOKOL_BRANCH_ID;
+    }
+
     function getPasarMingguTaskScope(role) {
         const r = String(role || '').toLowerCase().trim();
         if (PASAR_MINGGU_FAKTUR_ROLE_ALIASES.has(r)) return TASK_TYPES.TUKAR_FAKTUR;
-        if (PASAR_MINGGU_BARANG_ROLE_ALIASES.has(r)) return TASK_TYPES.BARANG;
+        if (PASAR_MINGGU_BARANG_ROLE_ALIASES.has(r) || CIKOKOL_ROLE_ALIASES.has(r)) return TASK_TYPES.BARANG;
         return 'all';
+    }
+
+    function isCikokolAdminRole(role, branchId = '', uid = '', email = '') {
+        const r = String(role || '').toLowerCase().trim();
+        const u = String(uid || '').trim();
+        const em = String(email || '').toLowerCase().trim();
+        if (CIKOKOL_ROLE_ALIASES.has(r)) {
+            return true;
+        }
+        if ((r === 'branch_admin' || r === 'branch') && isCikokolBranch(branchId)) {
+            return true;
+        }
+        if (
+            (!r || r === 'admin' || r === 'branch_admin' || r === 'branch' || r === 'kurir' || r === 'courier') &&
+            (u === CIKOKOL_ADMIN_UID || em === CIKOKOL_ADMIN_EMAIL)
+        ) {
+            return true;
+        }
+        return false;
+    }
+
+    function inferCikokolRoleFromAuth(email = '', uid = '') {
+        const lower = String(email || '').toLowerCase().trim();
+        const u = String(uid || '').trim();
+        if (
+            u === CIKOKOL_ADMIN_UID ||
+            lower === CIKOKOL_ADMIN_EMAIL ||
+            (lower && lower.includes('cikokol') && (lower.includes('admin') || lower.includes('branch')))
+        ) {
+            return {
+                role: CIKOKOL_ADMIN_ROLE,
+                branchId: CIKOKOL_BRANCH_ID,
+                branchName: CIKOKOL_BRANCH_NAME,
+                taskTypeScope: TASK_TYPES.BARANG
+            };
+        }
+        return null;
     }
 
     function isPurchasingRole(role, uid = '') {
@@ -308,6 +371,12 @@
             return PASAR_MINGGU_SUBADMIN_ALLOWED_TABS.has(v);
         }
         return PASAR_MINGGU_ALLOWED_TABS.has(v);
+    }
+
+    function isTabAllowedForCikokol(viewId) {
+        const v = String(viewId || '').toLowerCase().trim();
+        if (!v || v === 'fleet-inventory') return false;
+        return CIKOKOL_ALLOWED_TABS.has(v);
     }
 
     function isCrossAssignment(courierLike, taskType) {
@@ -518,6 +587,13 @@
         PASAR_MINGGU_PURCHASING_UID,
         ATHORI_UID,
         PASAR_MINGGU_FLEET_ADMIN_EMAIL,
+        CIKOKOL_BRANCH_ID,
+        CIKOKOL_BRANCH_NAME,
+        CIKOKOL_ADMIN_ROLE,
+        CIKOKOL_ADMIN_EMAIL,
+        CIKOKOL_ADMIN_UID,
+        CIKOKOL_ROLE_ALIASES,
+        CIKOKOL_ALLOWED_TABS,
         PASAR_MINGGU_MAX_SJ_PHOTOS,
         PASAR_MINGGU_MAX_ITEM_PHOTOS,
         STATIONARY_THRESHOLD_MS,
@@ -533,7 +609,10 @@
         PASAR_MINGGU_DENIED_TABS,
         normalizeBranchId,
         isPasarMingguBranch,
+        isCikokolBranch,
         isPasarMingguAdminRole,
+        isCikokolAdminRole,
+        inferCikokolRoleFromAuth,
         isPurchasingRole,
         isAthoriCourier,
         isAthoriTrip,
@@ -543,6 +622,7 @@
         normalizeTaskType,
         getTaskTypeMeta,
         isTabAllowedForPasarMinggu,
+        isTabAllowedForCikokol,
         canAccessPasarMingguFleetInventory,
         isCrossAssignment,
         matchesTaskTypeFilter,

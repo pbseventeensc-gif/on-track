@@ -8,8 +8,42 @@
     'use strict';
 
     const STORAGE_KEY = 'wtrack_fleet_vehicles_v6';
+    const PASAR_MINGGU_STORAGE_KEY = 'wtrack_fleet_vehicles_pasar_minggu_v1';
     const CENTRAL_PHONE_KEY = 'wtrack_fleet_central_phone';
+    const PASAR_MINGGU_CENTRAL_PHONE_KEY = 'wtrack_fleet_central_phone_pasar_minggu';
     const DEFAULT_CENTRAL_PHONE = '6281210203040';
+
+    function getCurrentFleetEmail() {
+        if (typeof window.getCurrentUserEmail === 'function') return window.getCurrentUserEmail();
+        const authEmail = window.firebase?.auth?.()?.currentUser?.email || '';
+        return String(window.currentUserEmail || (typeof currentUserEmail !== 'undefined' ? currentUserEmail : '') || authEmail || '').toLowerCase().trim();
+    }
+
+    function isPasarMingguFleetAdmin() {
+        const email = getCurrentFleetEmail();
+        if (window.PasarMingguScope && typeof window.PasarMingguScope.canAccessPasarMingguFleetInventory === 'function') {
+            return window.PasarMingguScope.canAccessPasarMingguFleetInventory(email);
+        }
+        return email === 'adminpasming@gmail.com';
+    }
+
+    function canAccessFleetModule() {
+        if (typeof window.isCikokolAdmin === 'function' && window.isCikokolAdmin()) return false;
+        const role = (window.currentUserRole || (typeof currentUserRole !== 'undefined' ? currentUserRole : '')).toLowerCase();
+        return role === 'super_admin' || role === 'superadmin' || role === 'admin' || isPasarMingguFleetAdmin();
+    }
+
+    function getActiveFleetBranch() {
+        return isPasarMingguFleetAdmin() ? 'pasar_minggu' : 'pusat';
+    }
+
+    function getFleetStorageKey() {
+        return getActiveFleetBranch() === 'pasar_minggu' ? PASAR_MINGGU_STORAGE_KEY : STORAGE_KEY;
+    }
+
+    function getCentralPhoneStorageKey() {
+        return getActiveFleetBranch() === 'pasar_minggu' ? PASAR_MINGGU_CENTRAL_PHONE_KEY : CENTRAL_PHONE_KEY;
+    }
 
     // 12 Company Operational Vehicles (6 Granmax, 4 Truk Box, 1 Pick Up, 1 L300)
     const DEFAULT_FLEET = [
@@ -245,6 +279,7 @@
     }
 
     function getFleetDrivers() {
+        const activeBranch = getActiveFleetBranch();
         const drivers = new Map();
         const add = (id, name, canonicalId = id) => {
             if (!id || !name || isRemovedFleetDriver(id, name)) return;
@@ -252,16 +287,36 @@
                 (deletedCourierUids.has(id) || deletedCourierUids.has(canonicalId))) return;
             drivers.set(canonicalId, {id: canonicalId, name, role: 'driver'});
         };
-        MASTER_PERSONIL.forEach(p => add(p.id, p.name));
+        const isPasarMingguBranchProfile = (branchVal, emailVal = '', nameVal = '') => {
+            const norm = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function')
+                ? window.PasarMingguScope.normalizeBranchId(branchVal, '')
+                : String(branchVal || '').toLowerCase().trim();
+            if (norm === 'pasar_minggu') return true;
+            return /ari[\s._-]*hermansyah/i.test(`${emailVal} ${nameVal}`);
+        };
+        if (activeBranch !== 'pasar_minggu') {
+            MASTER_PERSONIL.forEach(p => add(p.id, p.name));
+        }
         const globalMasters = typeof MASTER_COURIERS !== 'undefined' ? MASTER_COURIERS : (window.MASTER_COURIERS || []);
-        globalMasters.filter(p => p.role === 'driver').forEach(p =>
+        globalMasters.filter(p => {
+            const isDriverRole = p.role === 'driver' || p.vehicleType === 'mobil' || /ari[\s._-]*hermansyah/i.test(`${p.displayName || ''} ${p.accountName || ''}`);
+            if (!isDriverRole) return false;
+            if (activeBranch === 'pasar_minggu') {
+                return isPasarMingguBranchProfile(p.branchId, p.accountName, p.displayName);
+            }
+            return true;
+        }).forEach(p =>
             add(p.defaultUid || p.canonicalId, p.displayName, p.canonicalId));
         const profiles = typeof registeredUsersObjects !== 'undefined' ? registeredUsersObjects : {};
         const seen = new Set();
         Object.entries(profiles).forEach(([key, profile]) => {
             if (!profile || seen.has(profile)) return;
             seen.add(profile);
-            if (!/driver|sopir/i.test(profile.role || '') || profile.disabled || profile.deleted) return;
+            if (profile.disabled || profile.deleted) return;
+            const isAri = /ari[\s._-]*hermansyah/i.test(`${profile.email || ''} ${profile.name || ''} ${profile.courierId || ''}`);
+            const isDriverProfile = /driver|sopir/i.test(profile.role || '') || String(profile.vehicleType || '').toLowerCase().includes('mobil') || isAri;
+            if (!isDriverProfile) return;
+            if (activeBranch === 'pasar_minggu' && !isPasarMingguBranchProfile(profile.branchId, profile.email, profile.name)) return;
             const id = profile.userId || profile.uid || key;
             const identity = typeof normalizeCourierIdentity === 'function' ? normalizeCourierIdentity(id, profile.name || '') : null;
             const canonicalId = identity?.isMaster ? identity.canonicalId : (profile.courierId || id);
@@ -276,9 +331,7 @@
 
     // RBAC Guard helper
     function assertSuperAdmin() {
-        const role = (window.currentUserRole || (typeof currentUserRole !== 'undefined' ? currentUserRole : '')).toLowerCase();
-        const isSuperAdmin = (role === 'super_admin' || role === 'superadmin' || role === 'admin');
-        if (!isSuperAdmin) {
+        if (!canAccessFleetModule()) {
             console.error('[RBAC_DENIED] Akses ditolak: Modul fleet_vehicles hanya untuk Super Admin.');
             throw new Error('403 Forbidden: Modul fleet_vehicles hanya dapat diakses oleh Super Admin.');
         }
@@ -481,11 +534,13 @@
     // Local Storage & Supabase Sync Layer
     function getStoredFleet() {
         assertSuperAdmin();
+        const branch = getActiveFleetBranch();
+        const storageKey = getFleetStorageKey();
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = localStorage.getItem(storageKey);
             let fleet = raw ? JSON.parse(raw) : null;
-            if (!fleet || !Array.isArray(fleet) || fleet.length === 0) {
-                fleet = DEFAULT_FLEET;
+            if (!fleet || !Array.isArray(fleet) || (branch !== 'pasar_minggu' && fleet.length === 0)) {
+                fleet = branch === 'pasar_minggu' ? [] : DEFAULT_FLEET;
             }
 
             // Ensure each vehicle has service_history array initialized
@@ -510,13 +565,13 @@
             return fleet;
         } catch (e) {
             console.warn('[FLEET_STORAGE] Fallback to default fleet:', e);
-            return DEFAULT_FLEET;
+            return branch === 'pasar_minggu' ? [] : DEFAULT_FLEET;
         }
     }
 
     function saveStoredFleet(list) {
         assertSuperAdmin();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        localStorage.setItem(getFleetStorageKey(), JSON.stringify(list));
     }
 
     function formatPrettyDate(dateStr) {
@@ -529,11 +584,18 @@
     }
 
     // Date Difference and Status Evaluation
-    function evaluateDateDue(dateStr) {
-        if (!dateStr) return { diffDays: 9999, status: 'none', label: '-', pillStyle: 'background-color: #f1f5f9; color: #64748b;' };
-        const target = new Date(dateStr + 'T00:00:00');
-        const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    function evaluateDateDue(dateStr, nowOverride = null) {
+        if (!dateStr) return { diffDays: 9999, status: 'none', isOverdue: false, isWarningH7: false, label: '-', pillStyle: 'background-color: #f1f5f9; color: #64748b;' };
+        const parts = String(dateStr).trim().split('-').map(Number);
+        if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) {
+            return { diffDays: 9999, status: 'none', isOverdue: false, isWarningH7: false, label: '-', pillStyle: 'background-color: #f1f5f9; color: #64748b;' };
+        }
+        const target = new Date(parts[0], parts[1] - 1, parts[2]);
+        if (!Number.isFinite(target.getTime())) {
+            return { diffDays: 9999, status: 'none', isOverdue: false, isWarningH7: false, label: '-', pillStyle: 'background-color: #f1f5f9; color: #64748b;' };
+        }
+        const refNow = nowOverride ? new Date(nowOverride) : new Date();
+        const today = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate());
         const diffMs = target.getTime() - today.getTime();
         const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
 
@@ -595,6 +657,78 @@
         };
     }
 
+    function getDueTaxAndKirAlerts(nowOverride = null) {
+        if (!canAccessFleetModule()) return [];
+        const refNow = nowOverride ? new Date(nowOverride) : new Date();
+        const todayStr = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, '0')}-${String(refNow.getDate()).padStart(2, '0')}`;
+        const fleet = getStoredFleet();
+        const alerts = [];
+
+        (fleet || []).forEach(v => {
+            if (!v) return;
+            const taxAlert = evaluateDateDue(v.tax_due_date, refNow);
+            const kirAlert = v.kir_due_date
+                ? evaluateDateDue(v.kir_due_date, refNow)
+                : { diffDays: 9999, status: 'none', isOverdue: false, isWarningH7: false, label: '-' };
+
+            const items = [];
+            if (taxAlert.isOverdue || taxAlert.isWarningH7) {
+                items.push({
+                    kind: 'pajak',
+                    kindLabel: 'Pajak Tahunan',
+                    dueDate: v.tax_due_date,
+                    prettyDate: formatPrettyDate(v.tax_due_date),
+                    diffDays: taxAlert.diffDays,
+                    isOverdue: !!taxAlert.isOverdue,
+                    isWarningH7: !!taxAlert.isWarningH7,
+                    statusLabel: taxAlert.label
+                });
+            }
+            if (kirAlert.isOverdue || kirAlert.isWarningH7) {
+                items.push({
+                    kind: 'kir',
+                    kindLabel: 'Uji KIR',
+                    dueDate: v.kir_due_date,
+                    prettyDate: formatPrettyDate(v.kir_due_date),
+                    diffDays: kirAlert.diffDays,
+                    isOverdue: !!kirAlert.isOverdue,
+                    isWarningH7: !!kirAlert.isWarningH7,
+                    statusLabel: kirAlert.label
+                });
+            }
+            if (items.length === 0) return;
+
+            const isOverdue = items.some(i => i.isOverdue);
+            const minDiffDays = Math.min(...items.map(i => i.diffDays));
+            const hasTax = items.some(i => i.kind === 'pajak');
+            const hasKir = items.some(i => i.kind === 'kir');
+            const docTitle = hasTax && hasKir
+                ? 'Pajak & KIR Armada'
+                : (hasTax ? 'Pajak Tahunan Armada' : 'Uji KIR Armada');
+            const dueSig = `${hasTax ? 'T' + v.tax_due_date : ''}_${hasKir ? 'K' + v.kir_due_date : ''}`;
+            const vehicleKey = String(v.id || v.plate_number || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const alertId = `fleet_tax_kir_${vehicleKey}_${dueSig}_${todayStr}`;
+            const summaryText = items.map(i => `${i.kindLabel}: ${i.prettyDate} (${i.statusLabel})`).join(' • ');
+
+            alerts.push({
+                alertId,
+                vehicleId: v.id || '',
+                plateNumber: v.plate_number || '-',
+                driverName: v.assigned_person_name || 'Tanpa Driver',
+                vehicleCategory: v.vehicle_category || 'mobil',
+                isOverdue,
+                minDiffDays,
+                title: `${docTitle}: ${v.plate_number || '-'}`,
+                summaryText,
+                items,
+                todayStr
+            });
+        });
+
+        alerts.sort((a, b) => a.minDiffDays - b.minDiffDays);
+        return alerts;
+    }
+
     function cleanWhatsAppPhone(phone) {
         if (!phone) return '';
         let cleaned = phone.replace(/\D/g, '');
@@ -608,7 +742,7 @@
 
     function getCentralPhone() {
         try {
-            const stored = localStorage.getItem(CENTRAL_PHONE_KEY);
+            const stored = localStorage.getItem(getCentralPhoneStorageKey());
             if (stored && stored.trim()) return stored.trim();
         } catch (e) {}
         return DEFAULT_CENTRAL_PHONE;
@@ -632,7 +766,7 @@
             alert('Nomor WhatsApp tidak valid. Masukkan nomor yang benar (contoh: 081210203040).');
             return false;
         }
-        localStorage.setItem(CENTRAL_PHONE_KEY, cleaned);
+        localStorage.setItem(getCentralPhoneStorageKey(), cleaned);
         showFleetToast('Nomor WhatsApp Alert berhasil diperbarui!');
         renderFleetInventoryView();
         return true;
@@ -659,9 +793,9 @@
                 if (ev.kirAlert && ev.kirAlert.isOverdue) issues.push(`KIR LEWAT (${formatPrettyDate(v.kir_due_date)})`);
                 if (ev.serviceAlert.isOverdue) issues.push(`Servis LEWAT (${formatPrettyDate(v.service_due_date)})`);
             } else if (ev.isH7Overall) {
-                if (ev.taxAlert.isH7) issues.push(`Pajak H-${ev.taxAlert.daysLeft} (${formatPrettyDate(v.tax_due_date)})`);
-                if (ev.kirAlert && ev.kirAlert.isH7) issues.push(`KIR H-${ev.kirAlert.daysLeft} (${formatPrettyDate(v.kir_due_date)})`);
-                if (ev.serviceAlert.isH7) issues.push(`Servis H-${ev.serviceAlert.daysLeft} (${formatPrettyDate(v.service_due_date)})`);
+                if (ev.taxAlert.isWarningH7) issues.push(`Pajak ${ev.taxAlert.label} (${formatPrettyDate(v.tax_due_date)})`);
+                if (ev.kirAlert && ev.kirAlert.isWarningH7) issues.push(`KIR ${ev.kirAlert.label} (${formatPrettyDate(v.kir_due_date)})`);
+                if (ev.serviceAlert.isWarningH7) issues.push(`Servis ${ev.serviceAlert.label} (${formatPrettyDate(v.service_due_date)})`);
             }
             if (issues.length > 0) {
                 needAttention.push({
@@ -743,9 +877,7 @@
         if (!container) return;
 
         // UI Guard
-        const role = (window.currentUserRole || (typeof currentUserRole !== 'undefined' ? currentUserRole : '')).toLowerCase();
-        const isSuperAdmin = (role === 'super_admin' || role === 'superadmin' || role === 'admin');
-        if (!isSuperAdmin) {
+        if (!canAccessFleetModule()) {
             container.innerHTML = `
                 <div class="border rounded-4 p-5 bg-white text-center my-4 shadow-sm">
                     <div class="mb-3 text-danger"><i class="bi bi-shield-lock-fill" style="font-size: 3rem;"></i></div>
@@ -841,6 +973,44 @@
             elCentralPhone.innerText = formatPhoneDisplay(getCentralPhone());
         }
 
+        // Render Persistent Pajak & KIR Alert Banner (H-7 hingga lewat jatuh tempo, sampai diperbarui)
+        const bannerEl = document.getElementById('fleet-tax-kir-alert-banner');
+        if (bannerEl) {
+            const dueTaxKirList = getDueTaxAndKirAlerts();
+            if (dueTaxKirList.length === 0) {
+                bannerEl.style.display = 'none';
+                bannerEl.innerHTML = '';
+            } else {
+                const hasOverdue = dueTaxKirList.some(a => a.isOverdue);
+                const bg = hasOverdue ? '#FEF2F2' : '#FFFBEB';
+                const border = hasOverdue ? '#DC2626' : '#D97706';
+                const textCls = hasOverdue ? 'text-danger' : 'text-warning-emphasis';
+                const pillsHtml = dueTaxKirList.map(a => {
+                    const btnCls = a.isOverdue ? 'btn-outline-danger' : 'btn-outline-warning text-dark';
+                    return `<button type="button" class="btn btn-xs ${btnCls} bg-white py-1 px-2 fw-semibold" style="font-size: 11.5px; border-radius: 8px;" onclick="window.fleetModule.openEditFleetModal('${escapeFleetOption(a.vehicleId)}')">
+                        <i class="bi bi-pencil-square me-1"></i><b>${escapeFleetOption(a.plateNumber)}</b> &middot; ${escapeFleetOption(a.summaryText)}
+                    </button>`;
+                }).join('');
+                bannerEl.style.display = 'block';
+                bannerEl.innerHTML = `
+                    <div class="rounded-3 p-3 shadow-2fs" style="background: ${bg}; border: 1px solid ${border}33; border-left: 4px solid ${border};">
+                        <div class="d-flex align-items-start gap-2.5">
+                            <div class="${textCls} fs-5 lh-1 mt-0.5"><i class="bi bi-exclamation-triangle-fill"></i></div>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold ${textCls}" style="font-size: 13px;">
+                                    Pengingat Pajak &amp; KIR Armada (${dueTaxKirList.length} Unit Perlu Diperbarui)
+                                </div>
+                                <div class="text-muted mt-0.5 mb-2" style="font-size: 11.5px;">
+                                    Peringatan aktif mulai H-7 sebelum jatuh tempo dan akan muncul setiap hari hingga tanggal Pajak / KIR diperbarui di Fleet Inventory.
+                                </div>
+                                <div class="d-flex flex-wrap gap-1.5">${pillsHtml}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
         window.FleetService?.mountAdmin(container, fleet);
 
         // Filter Rows
@@ -873,7 +1043,10 @@
         if (!tbody) return;
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-truck fs-2 d-block mb-2 text-secondary"></i>Tidak ada kendaraan yang cocok dengan filter.</td></tr>`;
+            const emptyMsg = (fleet.length === 0 && getActiveFleetBranch() === 'pasar_minggu')
+                ? 'Belum ada kendaraan armada di Cabang Pasar Minggu. Klik <b>+ Tambah Armada</b> untuk menambahkan unit.'
+                : 'Tidak ada kendaraan yang cocok dengan filter.';
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-truck fs-2 d-block mb-2 text-secondary"></i>${emptyMsg}</td></tr>`;
             return;
         }
 
@@ -1174,6 +1347,7 @@
         if (modal) modal.hide();
 
         renderFleetInventoryView();
+        if (typeof window.updateDynamicAlerts === 'function') window.updateDynamicAlerts();
         showFleetToast(id ? 'Data armada berhasil diperbarui!' : 'Kendaraan armada baru berhasil ditambahkan!');
     }
 
@@ -1190,6 +1364,7 @@
         const filtered = fleet.filter(item => item.id !== id);
         saveStoredFleet(filtered);
         renderFleetInventoryView();
+        if (typeof window.updateDynamicAlerts === 'function') window.updateDynamicAlerts();
         showFleetToast('Kendaraan armada berhasil dihapus.');
     }
 
@@ -2193,6 +2368,8 @@
         exportFleetToExcel,
         getStoredFleet,
         getFleetDrivers,
+        evaluateDateDue,
+        getDueTaxAndKirAlerts,
         openEditCentralPhoneModal,
         sendCentralAlertWhatsApp,
         getCentralPhone,

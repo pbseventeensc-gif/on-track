@@ -1983,7 +1983,12 @@
         { canonicalId: 'agung', loginEmail: "agungdriver10@gmail.com", displayName: 'Agung', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', avatar: 'assets/couriers/Agung.jpeg', tokens: ['agung', 'agungdriver10', 'rllei'] },
         { canonicalId: 'husen', loginEmail: "husensuka3@gmail.com", displayName: 'Husen', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', avatar: 'assets/couriers/Husen.jpeg', tokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
         { canonicalId: 'ridwan', loginEmail: "ridwan@gmail.com", displayName: 'Ridwan', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', avatar: 'https://ui-avatars.com/api/?name=Ridwan&background=2563EB&color=fff', tokens: ['ridwan', 'ovruv', 'ovruvr4gyrxakceumacloas1b5f2'] },
-        { canonicalId: 'yusuf', loginEmail: "yusufcacing3@gmail.com", displayName: 'Yusuf', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', avatar: 'https://ui-avatars.com/api/?name=Yusuf&background=2563EB&color=fff', tokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] }
+        { canonicalId: 'yusuf', loginEmail: "yusufcacing3@gmail.com", displayName: 'Yusuf', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', avatar: 'https://ui-avatars.com/api/?name=Yusuf&background=2563EB&color=fff', tokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
+
+        // Kurir Barang Cabang Cikokol (3 Personil)
+        { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', avatar: 'https://ui-avatars.com/api/?name=Faturahman&background=FF471D&color=fff', tokens: ['faturahman', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
+        { canonicalId: 'adit_prasetyo', displayName: 'Adit Prasetyo', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'nPgv1SG689exJHC9EHxhmzzmtIx2', avatar: 'https://ui-avatars.com/api/?name=Adit+Prasetyo&background=FF471D&color=fff', tokens: ['aditprasetyo', 'adit prasetyo', 'npgv1sg689exjhc9ehxhmzzmtix2'] },
+        { canonicalId: 'danang', displayName: 'Danang', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: '7RMaTApPjWTPVKpSToYtWARQeor2', avatar: 'https://ui-avatars.com/api/?name=Danang&background=FF471D&color=fff', tokens: ['danang', '7rmatappjwtpvkpstoytwarqeor2'] }
     ];
 
     const COMPANY_FLEET_VEHICLES = [
@@ -2018,7 +2023,9 @@
                     email: cleanInput.includes('@') ? cleanInput : (m.loginEmail || `${m.canonicalId}@gmail.com`),
                     avatar: m.avatar,
                     role: m.role,
-                    vehicleType: m.vehicleType
+                    vehicleType: m.vehicleType,
+                    ...(m.branchId ? { branchId: m.branchId } : {}),
+                    ...(m.courierType ? { courierType: m.courierType } : {})
                 };
             }
         }
@@ -2036,7 +2043,9 @@
                     email: cleanInput.includes('@') ? cleanInput : (m.loginEmail || `${m.canonicalId}@gmail.com`),
                     avatar: m.avatar,
                     role: m.role,
-                    vehicleType: m.vehicleType
+                    vehicleType: m.vehicleType,
+                    ...(m.branchId ? { branchId: m.branchId } : {}),
+                    ...(m.courierType ? { courierType: m.courierType } : {})
                 };
             }
         }
@@ -2057,7 +2066,9 @@
                     email: cleanInput.includes('@') ? cleanInput : (m.loginEmail || `${m.canonicalId}@gmail.com`),
                     avatar: m.avatar,
                     role: m.role,
-                    vehicleType: m.vehicleType
+                    vehicleType: m.vehicleType,
+                    ...(m.branchId ? { branchId: m.branchId } : {}),
+                    ...(m.courierType ? { courierType: m.courierType } : {})
                 };
             }
         }
@@ -2829,7 +2840,7 @@
                             sjDisplay: typeof SJLinks !== 'undefined' ? SJLinks.label(dest, t) || formattedSJ : formattedSJ,
                             sjLinks: dest.sjLinks || [],
                             vehicleIcon: isKurirMotor ? '🛵' : '🚚',
-                            origin: t.originBranch === 'cikokol' ? 'Wellen Cikokol' : (t.branchId === 'pasar_minggu' ? 'Wellen Pasar Minggu' : 'Wellen Pusat'),
+                            origin: (t.originBranch === 'cikokol' || t.branchId === 'cikokol') ? 'Wellen Cikokol' : (t.branchId === 'pasar_minggu' ? 'Wellen Pasar Minggu' : 'Wellen Pusat'),
                             branchId: t.branchId || 'pusat',
                             taskType: (dest.taskType || t.taskType || 'barang').toLowerCase().includes('faktur') ? 'tukar_faktur' : 'barang',
                             fakturNote: dest.fakturNote || t.fakturNote || '',
@@ -2969,7 +2980,7 @@
                             sjDisplay: typeof SJLinks !== 'undefined' ? SJLinks.label(dest, t) || formattedSJ : formattedSJ,
                             sjLinks: dest.sjLinks || [],
                             vehicleIcon: isKurirMotor ? '🛵' : '🚚',
-                            origin: t.originBranch === 'cikokol' ? 'Wellen Cikokol' : (t.branchId === 'pasar_minggu' ? 'Wellen Pasar Minggu' : 'Wellen Pusat'),
+                            origin: (t.originBranch === 'cikokol' || t.branchId === 'cikokol') ? 'Wellen Cikokol' : (t.branchId === 'pasar_minggu' ? 'Wellen Pasar Minggu' : 'Wellen Pusat'),
                             branchId: t.branchId || 'pusat',
                             taskType: (dest.taskType || t.taskType || 'barang').toLowerCase().includes('faktur') ? 'tukar_faktur' : 'barang',
                             fakturNote: dest.fakturNote || t.fakturNote || '',
@@ -5245,7 +5256,7 @@
                 pendingProofPhotoUrl:photo,pendingAt:nowIso};
             const isPasarMingguBranchVal = (...vals) => vals.some(v => {
                 const compact = String(v || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
-                return compact === 'pasarminggu' || compact === 'pasming';
+                return compact === 'pasarminggu' || compact === 'pasming' || compact === 'cikokol';
             });
             const updateTrip = trip => {
                 const destinations = trip.destinations?.length ? trip.destinations : [{
@@ -6005,7 +6016,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="0d0aba0b23a19550"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="de19b9ba35328ea2"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {
