@@ -7,7 +7,8 @@ function setup() {
     const storage = new Map();
     const fields = new Map();
     const master = [{canonicalId:'firdaus', defaultUid:'uid-firdaus', displayName:'Firdaus Baru', role:'driver'},
-        {canonicalId:'rizki', defaultUid:'uid-rizki', displayName:'Rizki', role:'driver'}];
+        {canonicalId:'rizki', defaultUid:'uid-rizki', displayName:'Rizki', role:'driver'},
+        {canonicalId:'ridwan', defaultUid:'oVRUVr4gYrXAKCeUmaclOAS1b5f2', displayName:'Ridwan', role:'driver'}];
     const profile = {userId:'uid-new', name:'Driver Baru', role:'driver'};
     const profiles = {'uid-new':profile, 'alias-new':profile,
         'uid-firdaus': {name:'Firdaus Update', role:'driver'},
@@ -33,7 +34,7 @@ test('fleet driver menu uses live names and includes newly registered drivers on
     let drivers=c.api.getFleetDrivers();
     assert.equal(drivers.find(p=>p.id==='firdaus').name,'Firdaus Update');
     assert.equal(drivers.filter(p=>p.id==='uid-new').length,1);
-    assert.ok(!drivers.some(p=>/rizki|kurir motor|admin/i.test(p.name)));
+    assert.ok(!drivers.some(p=>/rizki|ridwan|kurir motor|admin/i.test(p.name)));
     c.profiles['uid-new'].name='Nama Terbaru <Driver>';
     assert.equal(c.api.getFleetDrivers().find(p=>p.id==='uid-new').name,'Nama Terbaru <Driver>');
     c.api.openEditFleetModal('FLT-TRK-004');
@@ -52,6 +53,25 @@ test('removing Riski clears only his assignment, retaining vehicle and maintenan
     assert.equal(fleet[0].assigned_person_id,'');
     assert.equal(fleet[0].assigned_person_phone,'');
     assert.equal(fleet[0].plate_number,'B 9084 SCH');
+    assert.equal(fleet[0].service_history.length,1);
+    assert.equal(fleet[1].assigned_person_id,'alan');
+    assert.equal(JSON.parse(c.storage.get('wtrack_fleet_vehicles_v6'))[0].assigned_person_name,'');
+});
+
+test('removing Ridwan clears only his assignment, retaining vehicle and maintenance history', () => {
+    const c=setup();
+    c.storage.set('wtrack_fleet_vehicles_v6',JSON.stringify([
+        {id:'granmax-ridwan',plate_number:'B 1234 RDW',assigned_person_id:'oVRUVr4gYrXAKCeUmaclOAS1b5f2',assigned_person_name:'Ridwan',
+            assigned_role:'driver',assigned_person_phone:'456',service_history:[{date:'2026-11-20'}]},
+        {id:'other',assigned_person_id:'alan',assigned_person_name:'Alan',service_history:[]}
+    ]));
+    const fleet=c.api.getStoredFleet();
+    assert.equal(fleet.length,2);
+    assert.equal(fleet[0].assigned_person_id,'');
+    assert.equal(fleet[0].assigned_person_name,'');
+    assert.equal(fleet[0].assigned_role,'');
+    assert.equal(fleet[0].assigned_person_phone,'');
+    assert.equal(fleet[0].plate_number,'B 1234 RDW');
     assert.equal(fleet[0].service_history.length,1);
     assert.equal(fleet[1].assigned_person_id,'alan');
     assert.equal(JSON.parse(c.storage.get('wtrack_fleet_vehicles_v6'))[0].assigned_person_name,'');

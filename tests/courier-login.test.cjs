@@ -62,7 +62,7 @@ for (const file of ['kurir.html', 'public/kurir.html', 'app/src/main/assets/kuri
 
     test(`${file}: short, unknown, ambiguous and retired names never select a wrong account`, () => {
         const s = setup();
-        for (const value of ['p', 'unknown-account', 'ja', 'rizki']) {
+        for (const value of ['p', 'unknown-account', 'ja', 'rizki', 'ridwan', 'ridwan@gmail.com']) {
             s.node('login-input-email').value = value;
             s.c.updateLoginCourierPreview();
             s.c.selectLoginCourierPreview();

@@ -298,7 +298,6 @@ const MASTER_COURIERS = [
     { canonicalId: 'agung', displayName: 'Agung', role: 'driver', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', matchTokens: ['agung', 'agungdriver10', 'rllei'] },
     { canonicalId: 'husen', displayName: 'Husen', role: 'driver', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', matchTokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
     { canonicalId: 'yusuf', displayName: 'Yusuf', role: 'driver', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', matchTokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
-    { canonicalId: 'ridwan', displayName: 'Ridwan', role: 'driver', vehicleType: 'mobil', defaultUid: 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', matchTokens: ['ridwan', 'ovruv', 'ovruvr4gyrxakceumacloas1b5f2', 'suru5', 'suru5zarkmezz5o6ahor0g1fx073'] },
 
     // Kurir Barang Cabang Cikokol (3 Personil)
     { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'kurir', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', matchTokens: ['faturahman', 'vmyfp', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
@@ -373,9 +372,7 @@ function syncDynamicFirebaseCouriers(snap) {
             vTypeRaw.includes('mobil') ||
             vTypeRaw.includes('truk') ||
             vTypeRaw.includes('car') ||
-            /ari[\s._-]*hermansyah/i.test(ariIdentityStr) ||
-            uid === 'oVRUVr4gYrXAKCeUmaclOAS1b5f2' ||
-            uid === 'sURu5ZARkmeZz5o6ahOr0g1fx073';
+            /ari[\s._-]*hermansyah/i.test(ariIdentityStr);
         const isKurir =
             roleRaw === 'kurir' ||
             roleRaw === 'courier' ||
@@ -1248,6 +1245,9 @@ function getCourierDisplayName(courierId) {
     // Historical trips retain a readable name without recreating an active account.
     if (['rizki', 'gz9F6MqupoXEFTpOTJJ1aFjtSD52', 'VDyQRzlGiAcIfIetZeiGOtPP6fJ2'].includes(courierId)) {
         return 'Rizki (Nonaktif)';
+    }
+    if (['ridwan', 'ovruvr4gyrxakceumacloas1b5f2', 'suru5zarkmezz5o6ahor0g1fx073'].includes(String(courierId).trim().toLowerCase())) {
+        return 'Ridwan (Nonaktif)';
     }
 
     const norm = normalizeCourierIdentity(courierId, "");

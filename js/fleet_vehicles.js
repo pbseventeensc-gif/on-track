@@ -269,13 +269,15 @@
         { id: 'iwan', name: 'Iwan', role: 'driver', vehicleType: 'mobil' },
         { id: 'husen', name: 'Husen', role: 'driver', vehicleType: 'mobil' },
         { id: 'firdaus', name: 'Firdaus', role: 'driver', vehicleType: 'mobil' },
-        { id: 'yusuf', name: 'Yusuf', role: 'driver', vehicleType: 'mobil' },
-        { id: 'ridwan', name: 'Ridwan', role: 'driver', vehicleType: 'mobil' }
+        { id: 'yusuf', name: 'Yusuf', role: 'driver', vehicleType: 'mobil' }
     ];
 
     function isRemovedFleetDriver(id, name = '') {
         const identity = typeof normalizeCourierIdentity === 'function' ? normalizeCourierIdentity(id || '', name) : null;
-        return /^(riski|rizki|rizky)$/i.test(identity?.canonicalId || id || '') || /^(riski|rizki|rizky)$/i.test(name.trim());
+        const candidateId = String(identity?.canonicalId || id || '').trim();
+        const candidateName = String(name || '').trim();
+        const retiredPattern = /^(riski|rizki|rizky|ridwan|oVRUVr4gYrXAKCeUmaclOAS1b5f2|sURu5ZARkmeZz5o6ahOr0g1fx073)$/i;
+        return retiredPattern.test(candidateId) || retiredPattern.test(candidateName);
     }
 
     function getFleetDrivers() {

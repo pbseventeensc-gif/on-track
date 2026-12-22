@@ -85,5 +85,14 @@ for (const file of ['js/app.js', 'public/js/app.js', 'app/src/main/assets/js/app
         const displayEnd = source.indexOf('\nfunction isCourierUser(', displayStart);
         vm.runInContext(source.slice(displayStart, displayEnd), c);
         assert.equal(c.getCourierDisplayName('gz9F6MqupoXEFTpOTJJ1aFjtSD52'), 'Rizki (Nonaktif)');
+        assert.ok(!c.window.master.some(courier => courier.canonicalId === 'ridwan'));
+        assert.ok(!source.includes("uid === 'oVRUVr4gYrXAKCeUmaclOAS1b5f2'"));
+        assert.ok(!source.includes("uid === 'sURu5ZARkmeZz5o6ahOr0g1fx073'"));
+        assert.equal(c.getCourierDisplayName('ridwan'), 'Ridwan (Nonaktif)');
+        assert.equal(c.getCourierDisplayName('oVRUVr4gYrXAKCeUmaclOAS1b5f2'), 'Ridwan (Nonaktif)');
+        assert.equal(c.getCourierDisplayName('sURu5ZARkmeZz5o6ahOr0g1fx073'), 'Ridwan (Nonaktif)');
+        const poolFile = file.replace(/app\.js$/, 'unified_pool_ui.js');
+        const poolSource = fs.readFileSync(poolFile, 'utf8');
+        assert.ok(!/canonicalId:\s*'ridwan'/.test(poolSource), poolFile);
     });
 }
