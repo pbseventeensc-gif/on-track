@@ -94,5 +94,21 @@ for (const file of ['js/app.js', 'public/js/app.js', 'app/src/main/assets/js/app
         const poolFile = file.replace(/app\.js$/, 'unified_pool_ui.js');
         const poolSource = fs.readFileSync(poolFile, 'utf8');
         assert.ok(!/canonicalId:\s*'ridwan'/.test(poolSource), poolFile);
+
+        const syncStart = source.indexOf('const RETIRED_COURIER_UIDS = new Set([');
+        const syncEnd = source.indexOf('\nfunction syncCourierNames(', syncStart);
+        assert.ok(syncStart >= 0 && syncEnd > syncStart, file);
+        const syncCtx = vm.createContext({
+            MASTER_COURIERS: [],
+            deletedCourierUids: new Set(),
+            window: {}
+        });
+        vm.runInContext(source.slice(syncStart, syncEnd), syncCtx);
+        syncCtx.syncDynamicFirebaseCouriers([
+            { id: 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', data: () => ({ role: 'driver', name: 'Ridwan' }) },
+            { id: 'sURu5ZARkmeZz5o6ahOr0g1fx073', data: () => ({ role: 'driver', name: 'Ridwan 2' }) },
+            { id: 'some-other-uid', data: () => ({ role: 'driver', name: 'Ridwan', email: 'ridwan@gmail.com' }) }
+        ]);
+        assert.equal(syncCtx.MASTER_COURIERS.length, 0);
     });
 }

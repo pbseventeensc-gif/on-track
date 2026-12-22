@@ -345,6 +345,27 @@ function escapeCourierText(value) {
     return String(value).replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
 }
 
+const RETIRED_COURIER_UIDS = new Set([
+    'gz9F6MqupoXEFTpOTJJ1aFjtSD52',
+    'VDyQRzlGiAcIfIetZeiGOtPP6fJ2',
+    'oVRUVr4gYrXAKCeUmaclOAS1b5f2',
+    'sURu5ZARkmeZz5o6ahOr0g1fx073'
+]);
+function isRetiredCourierDoc(uid, u = {}) {
+    const cleanUid = String(uid || '').trim();
+    if (RETIRED_COURIER_UIDS.has(cleanUid)) return true;
+    const emailStr = String(u.email || '').trim().toLowerCase();
+    const emailPrefix = emailStr.includes('@') ? emailStr.split('@')[0] : '';
+    const nameStr = String(u.name || u.displayName || '').trim().toLowerCase();
+    const courierIdStr = String(u.courierId || '').trim().toLowerCase();
+    return (
+        courierIdStr === 'ridwan' ||
+        nameStr === 'ridwan' ||
+        emailPrefix === 'ridwan' ||
+        emailStr === 'ridwan@gmail.com'
+    );
+}
+
 function syncDynamicFirebaseCouriers(snap) {
     if (!snap || typeof snap.forEach !== 'function') return;
     const seenFirebaseUids = new Set();
@@ -359,6 +380,15 @@ function syncDynamicFirebaseCouriers(snap) {
         const uid = doc.id;
         if (!uid || deletedCourierUids.has(uid)) return;
         const u = doc.data() || {};
+        if (typeof isRetiredCourierDoc === 'function') {
+            if (isRetiredCourierDoc(uid, u)) return;
+        } else {
+            const retiredIds = ['gz9F6MqupoXEFTpOTJJ1aFjtSD52', 'VDyQRzlGiAcIfIetZeiGOtPP6fJ2', 'oVRUVr4gYrXAKCeUmaclOAS1b5f2', 'sURu5ZARkmeZz5o6ahOr0g1fx073'];
+            const em = String(u.email || '').trim().toLowerCase();
+            const nm = String(u.name || u.displayName || '').trim().toLowerCase();
+            const cid = String(u.courierId || '').trim().toLowerCase();
+            if (retiredIds.includes(String(uid).trim()) || cid === 'ridwan' || nm === 'ridwan' || em.split('@')[0] === 'ridwan' || em === 'ridwan@gmail.com') return;
+        }
         const roleRaw = String(u.role || '').toLowerCase().trim();
         const emailLower = String(u.email || '').toLowerCase().trim();
         const vTypeRaw = String(u.vehicleType || u.vehicle || '').toLowerCase().trim();
@@ -3651,6 +3681,7 @@ function initUsersSnapshot() {
         snap.forEach(doc => {
             if (deletedCourierUids.has(doc.id)) return;
             const u = doc.data() || {};
+            if (isRetiredCourierDoc(doc.id, u)) return;
             const uid = doc.id;
             const displayName = u.name || u.email || uid.substring(0,8);
 
