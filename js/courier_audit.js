@@ -59,6 +59,69 @@ function parseAuditTimestamp(timeObj) {
     return 0;
 }
 
+function isCikokolAuditScope() {
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin()) return true;
+    if (typeof getEffectiveActiveBranch === 'function' && getEffectiveActiveBranch() === 'cikokol') return true;
+    if (typeof activeBranch !== 'undefined' && String(activeBranch || '').toLowerCase() === 'cikokol') return true;
+    return false;
+}
+
+function computeAuditTripKM(trip, resolvedVehicleType) {
+    if (!trip) return 0;
+    if (typeof calculateAccurateTripKM === 'function') {
+        const km = Number(calculateAccurateTripKM(trip)) || 0;
+        if (km > 0) return parseFloat(km.toFixed(1));
+    }
+
+    const haversine = (typeof calculateDistance === 'function')
+        ? calculateDistance
+        : function(lat1, lon1, lat2, lon2) {
+            if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        };
+
+    const BASE_LAT = -6.1932;
+    const BASE_LNG = 106.6383;
+    const originLat = parseFloat(trip.acceptLatitude) || BASE_LAT;
+    const originLng = parseFloat(trip.acceptLongitude) || BASE_LNG;
+    const roadFactor = (resolvedVehicleType === 'mobil') ? 1.35 : 1.30;
+
+    let totalKM = 0;
+    let prevPoint = { lat: originLat, lng: originLng };
+    let hasValidDests = false;
+
+    if (Array.isArray(trip.destinations)) {
+        for (let i = 0; i < trip.destinations.length; i++) {
+            const d = trip.destinations[i];
+            const dLat = parseFloat(d?.latitude || 0);
+            const dLng = parseFloat(d?.longitude || 0);
+            if (dLat !== 0 && dLng !== 0) {
+                const legDist = haversine(prevPoint.lat, prevPoint.lng, dLat, dLng) * roadFactor;
+                totalKM += Math.max(0.1, legDist);
+                prevPoint = { lat: dLat, lng: dLng };
+                hasValidDests = true;
+            }
+        }
+    }
+
+    if (hasValidDests) {
+        totalKM += haversine(prevPoint.lat, prevPoint.lng, BASE_LAT, BASE_LNG) * roadFactor;
+    }
+
+    if (totalKM <= 0) {
+        totalKM = Number(trip?.totalDistanceKm || trip?.distanceKm || 0) || 0;
+    }
+
+    return parseFloat(totalKM.toFixed(1));
+}
+
 // --------------------------------------------------------------------------
 // 1. DATA COMPUTATION & AGGREGATION
 // --------------------------------------------------------------------------
@@ -139,6 +202,7 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
                 pendingCount: 0,
                 totalStops: 0,
                 tripsCount: 0,
+                totalKm: 0,
                 deliveredItems: [],
                 pendingItems: [],
                 failedItems: []
@@ -150,6 +214,7 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
 
         const stats = courierMap[cCanonicalId];
         stats.tripsCount++;
+        stats.totalKm += computeAuditTripKM(t, resolvedVehicleType);
 
         const tripAssignMs = parseAuditTimestamp(t.assignedTime) || parseAuditTimestamp(t.date) || parseAuditTimestamp(t.acceptedTime);
         const tripDateKey = formatDateKey(tripAssignMs);
@@ -336,6 +401,7 @@ function calculateCourierDailyAudit(customStartDate = null, customEndDate = null
 
         return {
             ...c,
+            totalKm: parseFloat((c.totalKm || 0).toFixed(1)),
             isSingleDay: isSingleDay,
             activeDaysCount: activeDaysCount,
             totalEffectiveMins: totalEffectiveMins,
@@ -472,6 +538,8 @@ window.onAuditCourierSelectChange = onAuditCourierSelectChange;
 function updateAuditTableHeaders(isSingleDay) {
     const thead = document.querySelector('#view-courier-audit table thead');
     if (!thead) return;
+    const showTotalKm = isCikokolAuditScope();
+    const totalKmTh = showTotalKm ? '<th class="text-center">Total KM</th>' : '';
 
     if (isSingleDay) {
         thead.innerHTML = `
@@ -480,6 +548,7 @@ function updateAuditTableHeaders(isSingleDay) {
                 <th>Assign Awal</th>
                 <th>Upload Akhir</th>
                 <th>Jam Efektif</th>
+                ${totalKmTh}
                 <th class="text-center">Terkirim</th>
                 <th class="text-center">Gagal</th>
                 <th class="text-center">Pending</th>
@@ -492,6 +561,7 @@ function updateAuditTableHeaders(isSingleDay) {
                 <th>Kehadiran</th>
                 <th>Rata-rata / Hari</th>
                 <th>Total Jam Kerja</th>
+                ${totalKmTh}
                 <th class="text-center">Terkirim</th>
                 <th class="text-center">Gagal</th>
                 <th class="text-center">Pending</th>
@@ -503,6 +573,7 @@ function updateAuditTableHeaders(isSingleDay) {
 function filterCourierAuditTable() {
     const tbody = document.getElementById('courier-audit-table-body');
     if (!tbody) return;
+    const showTotalKm = isCikokolAuditScope();
 
     const selectedCourierId = document.getElementById('audit-courier-select')?.value || activeAuditCourierFilter || "";
     const filtered = selectedCourierId 
@@ -512,7 +583,7 @@ function filterCourierAuditTable() {
     if (filtered.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="8" class="text-center py-5 text-muted extra-small">
+                <td colspan="${showTotalKm ? 9 : 8}" class="text-center py-5 text-muted extra-small">
                     <i class="bi bi-inbox fs-4 d-block mb-2 text-secondary opacity-50"></i>
                     Tidak ada data kurir untuk filter yang dipilih.
                 </td>
@@ -568,6 +639,9 @@ function filterCourierAuditTable() {
                         ${statusBadge}
                     </div>
                 </td>
+                ${showTotalKm ? `<td class="text-center">
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace px-2 py-1 fw-semibold">${Number(c.totalKm || 0).toFixed(1)} km</span>
+                </td>` : ''}
                 <td class="text-center">
                     <span class="badge bg-success-subtle text-success px-2.5 py-1 fw-bold fs-7">${c.deliveredCount}</span>
                 </td>
@@ -780,19 +854,27 @@ async function exportCourierAuditToExcel() {
     const mobilCouriers = couriers.filter(c => c.vehicleType === 'mobil' || c.role === 'driver');
     const motorCouriers = couriers.filter(c => !(c.vehicleType === 'mobil' || c.role === 'driver'));
 
+    const showTotalKm = isCikokolAuditScope();
+    const lastColLetter = showTotalKm ? 'L' : 'K';
+    const failedColIdx = showTotalKm ? 9 : 8;
+    const failedColLetter = showTotalKm ? 'J' : 'I';
+
     // Totals calculation
+    const totMobilKm = mobilCouriers.reduce((s, c) => s + Number(c.totalKm || 0), 0);
     const totMobilStops = mobilCouriers.reduce((s, c) => s + c.totalStops, 0);
     const totMobilDelivered = mobilCouriers.reduce((s, c) => s + c.deliveredCount, 0);
     const totMobilPending = mobilCouriers.reduce((s, c) => s + c.pendingCount, 0);
     const totMobilFailed = mobilCouriers.reduce((s, c) => s + c.failedCount, 0);
     const rateMobil = totMobilStops > 0 ? ((totMobilDelivered / totMobilStops) * 100).toFixed(1) + '%' : '0%';
 
+    const totMotorKm = motorCouriers.reduce((s, c) => s + Number(c.totalKm || 0), 0);
     const totMotorStops = motorCouriers.reduce((s, c) => s + c.totalStops, 0);
     const totMotorDelivered = motorCouriers.reduce((s, c) => s + c.deliveredCount, 0);
     const totMotorPending = motorCouriers.reduce((s, c) => s + c.pendingCount, 0);
     const totMotorFailed = motorCouriers.reduce((s, c) => s + c.failedCount, 0);
     const rateMotor = totMotorStops > 0 ? ((totMotorDelivered / totMotorStops) * 100).toFixed(1) + '%' : '0%';
 
+    const grandKm = couriers.reduce((s, c) => s + Number(c.totalKm || 0), 0);
     const grandStops = couriers.reduce((s, c) => s + c.totalStops, 0);
     const grandDelivered = couriers.reduce((s, c) => s + c.deliveredCount, 0);
     const grandPending = couriers.reduce((s, c) => s + c.pendingCount, 0);
@@ -820,7 +902,7 @@ async function exportCourierAuditToExcel() {
         });
 
         // 1. Title Row (Row 1)
-        sheet.mergeCells('A1:K1');
+        sheet.mergeCells(`A1:${lastColLetter}1`);
         const titleCell = sheet.getCell('A1');
         titleCell.value = "LAPORAN AUDIT & PERFORMA OPERASIONAL DISTRIBUSI LOGISTIK";
         titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF1F4E79' } };
@@ -828,9 +910,9 @@ async function exportCourierAuditToExcel() {
         sheet.getRow(1).height = 24;
 
         // 2. Subtitle Row (Row 2)
-        sheet.mergeCells('A2:K2');
+        sheet.mergeCells(`A2:${lastColLetter}2`);
         const subCell = sheet.getCell('A2');
-        subCell.value = `Periode: ${periodLabel}  |  Cabang: Wellen Pusat  |  Rekapitulasi Terpadu Armada Mobil & Motor`;
+        subCell.value = `Periode: ${periodLabel}  |  Cabang: ${showTotalKm ? 'Wellen Cikokol' : 'Wellen Pusat'}  |  Rekapitulasi Terpadu Armada Mobil & Motor`;
         subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF595959' } };
         subCell.alignment = { vertical: 'middle', horizontal: 'left' };
         sheet.getRow(2).height = 18;
@@ -843,11 +925,11 @@ async function exportCourierAuditToExcel() {
         headerRow.height = 28;
         const headers = isSingle ? [
             "No", "Alokasi Driver / Kurir", "Tipe Armada", "Jam Penugasan Awal", 
-            "Jam Upload Akhir", "Total Jam Kerja", "Total Titik (Stops)", 
+            "Jam Upload Akhir", "Total Jam Kerja", ...(showTotalKm ? ["Total KM"] : []), "Total Titik (Stops)", 
             "Terkirim (Sukses)", "Gagal (Tidak Diantar)", "Pending (Diajukan Kurir)", "Persentase Sukses"
         ] : [
             "No", "Alokasi Driver / Kurir", "Tipe Armada", "Hari Aktif", 
-            "Rata Jam / Hari", "Total Jam Kerja", "Total Titik (Stops)", 
+            "Rata Jam / Hari", "Total Jam Kerja", ...(showTotalKm ? ["Total KM"] : []), "Total Titik (Stops)", 
             "Terkirim (Sukses)", "Gagal (Tidak Diantar)", "Pending (Diajukan Kurir)", "Persentase Sukses"
         ];
 
@@ -884,6 +966,7 @@ async function exportCourierAuditToExcel() {
                     c.col1Value,
                     c.col2Value,
                     c.col3Value,
+                    ...(showTotalKm ? [`${Number(c.totalKm || 0).toFixed(1)} km`] : []),
                     c.totalStops,
                     c.deliveredCount,
                     c.failedCount,
@@ -909,7 +992,7 @@ async function exportCourierAuditToExcel() {
                     if (cIdx === 1) {
                         cell.alignment = { vertical: 'middle', horizontal: 'left' };
                         cell.font = { name: 'Calibri', size: 10, bold: true, color: hasFailed ? { argb: 'FF991B1B' } : { argb: 'FF1E293B' } };
-                    } else if (cIdx === 8 && val > 0) {
+                    } else if (cIdx === failedColIdx && val > 0) {
                         // OTOMATIS WARNA BLOK MERAH JIKA ADA GAGAL ANTAR (KOLOM I / IDX 8)
                         cell.fill = {
                             type: 'pattern',
@@ -945,6 +1028,7 @@ async function exportCourierAuditToExcel() {
                 "-",
                 "-",
                 "-",
+                ...(showTotalKm ? [`${totMobilKm.toFixed(1)} km`] : []),
                 totMobilStops,
                 totMobilDelivered,
                 totMobilFailed,
@@ -966,7 +1050,7 @@ async function exportCourierAuditToExcel() {
                     left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
                     right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
                 };
-                if (cIdx === 8 && val > 0) {
+                if (cIdx === failedColIdx && val > 0) {
                     cell.fill = {
                         type: 'pattern',
                         pattern: 'solid',
@@ -992,6 +1076,7 @@ async function exportCourierAuditToExcel() {
                 "-",
                 "-",
                 "-",
+                ...(showTotalKm ? [`${totMotorKm.toFixed(1)} km`] : []),
                 totMotorStops,
                 totMotorDelivered,
                 totMotorFailed,
@@ -1013,7 +1098,7 @@ async function exportCourierAuditToExcel() {
                     left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
                     right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
                 };
-                if (cIdx === 8 && val > 0) {
+                if (cIdx === failedColIdx && val > 0) {
                     cell.fill = {
                         type: 'pattern',
                         pattern: 'solid',
@@ -1035,6 +1120,7 @@ async function exportCourierAuditToExcel() {
             "-",
             "-",
             "-",
+            ...(showTotalKm ? [`${grandKm.toFixed(1)} km`] : []),
             grandStops,
             grandDelivered,
             grandFailed,
@@ -1056,7 +1142,7 @@ async function exportCourierAuditToExcel() {
                 left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
                 right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
             };
-            if (cIdx === 8 && val > 0) {
+            if (cIdx === failedColIdx && val > 0) {
                 cell.fill = {
                     type: 'pattern',
                     pattern: 'solid',
@@ -1069,10 +1155,10 @@ async function exportCourierAuditToExcel() {
 
         const topTableEndRow = currentRowIndex - 1;
 
-        // Native conditional formatting for red block on column I (Gagal)
+        // Native conditional formatting for red block on Gagal column
         try {
             sheet.addConditionalFormatting({
-                ref: `I5:I${topTableEndRow}`,
+                ref: `${failedColLetter}5:${failedColLetter}${topTableEndRow}`,
                 rules: [
                     {
                         type: 'cellIs',
@@ -1152,6 +1238,7 @@ async function exportCourierAuditToExcel() {
             { width: 22 },  // Jam Penugasan Awal / Hari Aktif
             { width: 18 },  // Jam Upload Akhir / Rata Jam
             { width: 18 },  // Total Jam Kerja
+            ...(showTotalKm ? [{ width: 15 }] : []), // Total KM
             { width: 18 },  // Total Titik (Stops)
             { width: 18 },  // Terkirim (Sukses)
             { width: 22 },  // Gagal (Tidak Diantar)
@@ -1763,6 +1850,7 @@ async function exportCourierAuditToExcel() {
                 [isSingle ? "Jam Penugasan Awal" : "Hari Aktif"]: c.col1Value,
                 [isSingle ? "Jam Upload Akhir" : "Rata Jam / Hari"]: c.col2Value,
                 "Total Jam Kerja": c.col3Value,
+                ...(showTotalKm ? { "Total KM": `${Number(c.totalKm || 0).toFixed(1)} km` } : {}),
                 "Total Stops": c.totalStops,
                 "Terkirim": c.deliveredCount,
                 "Gagal (Tidak Diantar)": c.failedCount,
@@ -1780,6 +1868,7 @@ async function exportCourierAuditToExcel() {
                 [isSingle ? "Jam Penugasan Awal" : "Hari Aktif"]: c.col1Value,
                 [isSingle ? "Jam Upload Akhir" : "Rata Jam / Hari"]: c.col2Value,
                 "Total Jam Kerja": c.col3Value,
+                ...(showTotalKm ? { "Total KM": `${Number(c.totalKm || 0).toFixed(1)} km` } : {}),
                 "Total Stops": c.totalStops,
                 "Terkirim": c.deliveredCount,
                 "Gagal (Tidak Diantar)": c.failedCount,

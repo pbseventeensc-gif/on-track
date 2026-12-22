@@ -351,7 +351,7 @@ test('database.rules.json includes Admin Cikokol UID, 3 Cikokol courier UIDs, an
         assert.ok(rules.rules['$node']['.write'].includes(`auth.uid === '${uid}'`), `Missing ${uid} in $node/.write`);
     }
 
-    for (const rel of ['js/pasar_minggu_scope.js', 'js/app.js', 'index.html', 'kurir.html']) {
+    for (const rel of ['js/pasar_minggu_scope.js', 'js/app.js', 'js/courier_audit.js', 'index.html', 'kurir.html']) {
         const rootContent = fs.readFileSync(path.join(ROOT, rel), 'utf8');
         const publicContent = fs.readFileSync(path.join(ROOT, 'public', rel), 'utf8');
         const assetsContent = fs.readFileSync(path.join(ROOT, 'app/src/main/assets', rel), 'utf8');
@@ -422,4 +422,115 @@ test('MASTER_COURIERS and kurir.html register Faturahman, Adit Prasetyo, and Dan
         assert.equal(prof.courierType, 'barang');
         assert.equal(prof.vehicleType, 'motor');
     }
+});
+
+test('Daily Courier Audit shows Total KM column and computes totalKm strictly for Admin Cikokol', () => {
+    const auditJs = fs.readFileSync(path.join(ROOT, 'js/courier_audit.js'), 'utf8');
+    const thead = { innerHTML: '' };
+    const tbody = { innerHTML: '' };
+    const elements = {
+        'audit-start-date': { value: '2026-12-22' },
+        'audit-end-date': { value: '2026-12-22' },
+        'audit-vehicle-filter': { value: 'all' },
+        'audit-task-type-filter': { value: 'all' },
+        'audit-courier-select': { value: '' },
+        'courier-audit-table-body': tbody
+    };
+
+    const todayMs = new Date('2026-12-22T08:00:00').getTime();
+    const doneMs = new Date('2026-12-22T10:30:00').getTime();
+
+    const makeCtx = (isCikokol) => {
+        const ctx = vm.createContext({
+            window: { PasarMingguScope },
+            document: {
+                addEventListener: () => {},
+                getElementById: (id) => elements[id] || null,
+                querySelector: (sel) => (sel === '#view-courier-audit table thead' ? thead : null)
+            },
+            console,
+            Date,
+            Math,
+            Array,
+            Object,
+            String,
+            Number,
+            isNaN,
+            parseInt,
+            parseFloat,
+            Infinity,
+            activeBranch: isCikokol ? 'cikokol' : 'pasar_minggu',
+            isCikokolAdmin: () => isCikokol,
+            getEffectiveActiveBranch: () => (isCikokol ? 'cikokol' : 'pasar_minggu'),
+            isTripInActiveBranch: () => true,
+            isCourierInActiveBranch: () => true,
+            isTripInDateRange: () => true,
+            registeredUsers: { ckk_1: 'Faturahman' },
+            normalizeCourierIdentity: (id, name) => ({ canonicalId: id, displayName: name, vehicleType: 'motor', role: 'kurir' }),
+            extractDestinationPhotos: () => ({ allUrls: ['https://example.com/pod.jpg'] }),
+            resolveDestinationRegion: () => 'Tangerang',
+            calculateAccurateTripKM: (trip) => (trip.id === 'TRIP_1' ? 12.4 : 7.6),
+            allCurrentTrips: [
+                {
+                    id: 'TRIP_1',
+                    courierId: 'ckk_1',
+                    branchId: 'cikokol',
+                    vehicleType: 'motor',
+                    date: todayMs,
+                    assignedTime: todayMs,
+                    destinations: [{ locationName: 'Toko A', status: 'done', completedTime: doneMs, latitude: -6.2, longitude: 106.64 }]
+                },
+                {
+                    id: 'TRIP_2',
+                    courierId: 'ckk_1',
+                    branchId: 'cikokol',
+                    vehicleType: 'motor',
+                    date: todayMs,
+                    assignedTime: todayMs,
+                    destinations: [{ locationName: 'Toko B', status: 'done', completedTime: doneMs, latitude: -6.21, longitude: 106.65 }]
+                }
+            ]
+        });
+        vm.runInContext(auditJs, ctx);
+        return ctx;
+    };
+
+    // 1. Cikokol Admin: totalKm computed, headers include Total KM (single & range), table renders km cell & colspan=9 when empty
+    const ckkCtx = makeCtx(true);
+    const result = ckkCtx.calculateCourierDailyAudit('2026-12-22', '2026-12-22');
+    assert.equal(result.couriers.length, 1);
+    assert.equal(result.couriers[0].totalKm, 20);
+
+    ckkCtx.updateAuditTableHeaders(true);
+    assert.ok(thead.innerHTML.includes('Total KM'), 'Single-day Cikokol header must include Total KM');
+    ckkCtx.updateAuditTableHeaders(false);
+    assert.ok(thead.innerHTML.includes('Total KM'), 'Multi-day Cikokol header must include Total KM');
+
+    vm.runInContext('lastCourierAuditData = []', ckkCtx);
+    ckkCtx.filterCourierAuditTable();
+    assert.ok(tbody.innerHTML.includes('colspan="9"'), 'Empty Cikokol table must use colspan="9"');
+
+    vm.runInContext('lastCourierAuditData = calculateCourierDailyAudit("2026-12-22", "2026-12-22").couriers', ckkCtx);
+    ckkCtx.filterCourierAuditTable();
+    assert.ok(tbody.innerHTML.includes('20.0 km'), 'Cikokol table row must display formatted total KM');
+
+    // Fallback calculation when calculateAccurateTripKM is unavailable
+    ckkCtx.calculateAccurateTripKM = undefined;
+    const fallbackKm = ckkCtx.computeAuditTripKM({
+        id: 'TRIP_FB',
+        vehicleType: 'motor',
+        destinations: [{ latitude: -6.20, longitude: 106.65 }]
+    }, 'motor');
+    assert.ok(fallbackKm > 0, 'Fallback Haversine calculation must return positive KM');
+
+    // 2. Non-Cikokol Admin (Pasar Minggu): Total KM column omitted & empty colspan=8
+    const pmCtx = makeCtx(false);
+    pmCtx.updateAuditTableHeaders(true);
+    assert.ok(!thead.innerHTML.includes('Total KM'), 'Single-day non-Cikokol header must omit Total KM');
+    pmCtx.updateAuditTableHeaders(false);
+    assert.ok(!thead.innerHTML.includes('Total KM'), 'Multi-day non-Cikokol header must omit Total KM');
+
+    vm.runInContext('lastCourierAuditData = []', pmCtx);
+    pmCtx.filterCourierAuditTable();
+    assert.ok(tbody.innerHTML.includes('colspan="8"'), 'Empty non-Cikokol table must use colspan="8"');
 });
