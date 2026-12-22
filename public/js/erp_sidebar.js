@@ -47,12 +47,22 @@
         const groups = document.querySelectorAll('.sidebar-accordion-group');
 
         groups.forEach(g => {
+            if (g.getAttribute('data-access-hidden') === '1') {
+                g.style.setProperty('display', 'none', 'important');
+                return;
+            }
             const titleEl = g.querySelector('.group-title');
             const groupTitle = titleEl ? titleEl.innerText.toLowerCase() : '';
             const subItems = g.querySelectorAll('.sub-nav-item');
             let hasMatchingSub = false;
+            let hasVisibleSub = false;
 
             subItems.forEach(item => {
+                if (item.getAttribute('data-access-hidden') === '1') {
+                    item.style.setProperty('display', 'none', 'important');
+                    return;
+                }
+                hasVisibleSub = true;
                 const itemText = item.innerText.toLowerCase();
                 if (!q || itemText.includes(q) || groupTitle.includes(q)) {
                     item.style.display = 'flex';
@@ -71,7 +81,7 @@
                     g.classList.remove('open');
                 }
                 g.style.display = 'block';
-            } else if (hasMatchingSub || groupTitle.includes(q)) {
+            } else if (hasMatchingSub || (groupTitle.includes(q) && hasVisibleSub)) {
                 g.classList.add('open');
                 g.style.display = 'block';
             } else {

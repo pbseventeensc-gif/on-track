@@ -1601,16 +1601,16 @@
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </div>
                 <div class="sidebar-sub-items">
-                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-material-master" onclick="MaterialMaster.open()">
+                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-material-master" data-access-hidden="1" style="display: none;" onclick="MaterialMaster.open()">
                         <i class="bi bi-layers sub-icon"></i> <span>Bahan & SKU</span>
                     </a>
-                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-machine-master" onclick="if(window.MachineMaster&&typeof window.MachineMaster.open==='function'){window.MachineMaster.open();}else{switchTab('machine-master', this);}">
+                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-machine-master" data-access-hidden="1" style="display: none;" onclick="if(window.MachineMaster&&typeof window.MachineMaster.open==='function'){window.MachineMaster.open();}else{switchTab('machine-master', this);}">
                         <i class="bi bi-cpu sub-icon"></i> <span>Mesin Produksi</span>
                     </a>
-                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-operator-master" onclick="if(window.OperatorMaster&&typeof window.OperatorMaster.open==='function'){window.OperatorMaster.open();}else{switchTab('operator-master', this);}">
+                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-operator-master" data-access-hidden="1" style="display: none;" onclick="if(window.OperatorMaster&&typeof window.OperatorMaster.open==='function'){window.OperatorMaster.open();}else{switchTab('operator-master', this);}">
                         <i class="bi bi-person-gear sub-icon"></i> <span>Operator Mesin</span>
                     </a>
-                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-branch-master" onclick="if(window.BranchMaster&&typeof window.BranchMaster.open==='function'){window.BranchMaster.open();}else{switchTab('branch-master', this);}">
+                    <a href="javascript:void(0)" class="sub-nav-item" id="nav-branch-master" data-access-hidden="1" style="display: none;" onclick="if(window.BranchMaster&&typeof window.BranchMaster.open==='function'){window.BranchMaster.open();}else{switchTab('branch-master', this);}">
                         <i class="bi bi-buildings sub-icon"></i> <span>Cabang / Branch</span>
                     </a>
                     <a href="javascript:void(0)" class="sub-nav-item" id="nav-customers" onclick="switchTab('customers', this)">
@@ -4301,7 +4301,7 @@
 <script src="/js/fleet_vehicles.js?v=20261222.1"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261222.1"></script>
+<script src="/js/app.js?v=20261222.2"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>
@@ -4328,7 +4328,7 @@
 <script src="/js/sj_reconcile_core.js?v=20261117.1"></script>
 <script src="/js/sj_reconcile.js?v=20261117.1"></script>
 <script src="/js/sj_manual_link.js?v=20261118.2"></script>
-<script src="/js/erp_sidebar.js?v=20261204.1"></script>
+<script src="/js/erp_sidebar.js?v=20261222.1"></script>
 <script src="/js/vendor/lottie.min.js?v=20261115.1"></script>
 <script src="/js/useanimations_icons.js?v=20261115.1"></script>
 <script src="/js/useanimations_adapter.js?v=20261122.1"></script>

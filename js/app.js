@@ -190,6 +190,34 @@ window.currentUserEmail = currentUserEmail;
 var currentUserUid = window.currentUserUid || '';
 window.currentUserUid = currentUserUid;
 
+// Hydrate cached admin role/branch before initTripsSnapshot so page reloads never flash Pusat data
+if (typeof localStorage !== 'undefined' && !(typeof window !== 'undefined' && window.WTRACK_LOCAL_SANDBOX)) {
+    try {
+        const pathname = (typeof window !== 'undefined' && window.location && window.location.pathname) ? String(window.location.pathname).toLowerCase() : '';
+        if (!/^\/kawan[-_]?lama\/?$/i.test(pathname)) {
+            const rawEarlyCached = localStorage.getItem('wtrack_cached_user_profile');
+            if (rawEarlyCached) {
+                const earlyCached = JSON.parse(rawEarlyCached);
+                if (earlyCached && earlyCached.uid) {
+                    if (earlyCached.role) {
+                        currentUserRole = earlyCached.role;
+                        window.currentUserRole = currentUserRole;
+                    }
+                    if (earlyCached.branchId) {
+                        currentUserBranchId = earlyCached.branchId;
+                    }
+                    if (earlyCached.email) {
+                        currentUserEmail = String(earlyCached.email).toLowerCase().trim();
+                        window.currentUserEmail = currentUserEmail;
+                    }
+                    currentUserUid = String(earlyCached.uid).trim();
+                    window.currentUserUid = currentUserUid;
+                }
+            }
+        }
+    } catch (e) {}
+}
+
 function isPurchasingUser(role, uid) {
     const r = String(role !== undefined ? role : currentUserRole || '').toLowerCase().trim();
     const u = String(uid !== undefined ? uid : (window.currentUserUid || currentUserUid || '')).trim();
@@ -1234,8 +1262,100 @@ function switchBranchFilter(branchVal) {
     if (typeof window !== 'undefined' && window.fleetModule && typeof window.fleetModule.renderFleetInventoryView === 'function' && typeof canAccessFleetInventory === 'function' && canAccessFleetInventory()) {
         window.fleetModule.renderFleetInventoryView();
     }
+    if (typeof syncMasterDataSidebarVisibility === 'function') syncMasterDataSidebarVisibility(branchVal);
 }
 window.switchBranchFilter = switchBranchFilter;
+
+const HIDDEN_MASTER_DATA_NAV_IDS = [
+    'nav-material-master',
+    'nav-machine-master',
+    'nav-operator-master',
+    'nav-branch-master',
+    'nav-warehouse-master'
+];
+
+const HIDDEN_MASTER_DATA_VIEW_IDS = new Set([
+    'view-material-master',
+    'view-machine-master',
+    'view-operator-master',
+    'view-branch-master',
+    'view-warehouse-master'
+]);
+
+function setSidebarAccessHidden(el, hidden) {
+    if (!el) return;
+    if (hidden) {
+        if (typeof el.setAttribute === 'function') el.setAttribute('data-access-hidden', '1');
+        if (el.style && typeof el.style.setProperty === 'function') {
+            el.style.setProperty('display', 'none', 'important');
+        } else if (el.style) {
+            el.style.display = 'none';
+        }
+    } else {
+        if (typeof el.removeAttribute === 'function') el.removeAttribute('data-access-hidden');
+        if (el.style && typeof el.style.removeProperty === 'function') {
+            el.style.removeProperty('display');
+        } else if (el.style) {
+            el.style.display = '';
+        }
+    }
+}
+
+function syncMasterDataSidebarVisibility(branchOverride) {
+    if (typeof document === 'undefined') return;
+    const r = (typeof currentUserRole !== 'undefined' ? String(currentUserRole || '') : '').toLowerCase();
+    const branchId = typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : '';
+    const isKL = typeof isKawanLamaUser === 'function' && isKawanLamaUser(r);
+    const isPM = typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, branchId);
+    const isCK = !isPM && typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, branchId);
+
+    let effectiveBranch = 'all';
+    if (isPM) {
+        effectiveBranch = 'pasar_minggu';
+    } else if (isCK) {
+        effectiveBranch = 'cikokol';
+    } else if (branchOverride !== undefined && branchOverride !== null && String(branchOverride).trim() !== '') {
+        effectiveBranch = normalizeAppBranchId(branchOverride, 'all');
+    } else if (typeof getActiveBranchId === 'function') {
+        effectiveBranch = getActiveBranchId();
+    }
+
+    const masterGroup = typeof document.querySelector === 'function'
+        ? document.querySelector('.sidebar-accordion-group[data-group="master-data"]')
+        : null;
+    const navCustomers = typeof document.getElementById === 'function'
+        ? document.getElementById('nav-customers')
+        : null;
+
+    // Always hide non-customer Master Data items (Materials & SKU, Production Machines, Machine Operators, Branches, Warehouse)
+    HIDDEN_MASTER_DATA_NAV_IDS.forEach(id => {
+        const item = typeof document.getElementById === 'function' ? document.getElementById(id) : null;
+        setSidebarAccessHidden(item, true);
+    });
+
+    const hideEntireMasterData = isKL || isPM || isCK || effectiveBranch === 'pasar_minggu';
+    const canSeeCustomers = !hideEntireMasterData && (
+        typeof isTabAllowedForRole === 'function'
+            ? isTabAllowedForRole(typeof currentUserRole !== 'undefined' ? currentUserRole : '', 'customers')
+            : true
+    );
+
+    setSidebarAccessHidden(navCustomers, !canSeeCustomers);
+    setSidebarAccessHidden(masterGroup, !canSeeCustomers);
+
+    // Redirect away if the user is currently on a hidden Master Data view
+    const activeSection = typeof document.querySelector === 'function'
+        ? document.querySelector('.view-section.active')
+        : null;
+    if (activeSection && typeof switchTab === 'function') {
+        const activeId = activeSection.id || '';
+        const isHiddenMasterView = HIDDEN_MASTER_DATA_VIEW_IDS.has(activeId) || (!canSeeCustomers && activeId === 'view-customers');
+        if (isHiddenMasterView) {
+            switchTab('dashboard');
+        }
+    }
+}
+window.syncMasterDataSidebarVisibility = syncMasterDataSidebarVisibility;
 
 function getCourierColor(id, optName = '') {
     if (typeof window.getCourierColor === 'function' && window.getCourierColor !== getCourierColor) {
@@ -2691,9 +2811,11 @@ function applyRoleAccessControl() {
 
     document.querySelectorAll('.sidebar-accordion-group').forEach(el => {
         el.style.removeProperty('display');
+        if (typeof el.removeAttribute === 'function') el.removeAttribute('data-access-hidden');
     });
     document.querySelectorAll('.sidebar-accordion-group .sub-nav-item').forEach(el => {
         el.style.removeProperty('display');
+        if (typeof el.removeAttribute === 'function') el.removeAttribute('data-access-hidden');
     });
     const sidebarSearchWrapper = document.querySelector('.sidebar-search-wrapper');
     const sidebarCollapsedSearchIcon = document.querySelector('.sidebar-collapsed-search-icon');
@@ -2733,6 +2855,7 @@ function applyRoleAccessControl() {
 
     if (isKawanLama) {
         document.querySelectorAll('.sidebar-accordion-group').forEach(el => {
+            if (typeof el.setAttribute === 'function') el.setAttribute('data-access-hidden', '1');
             el.style.display = 'none';
         });
         if (sidebarSearchWrapper) sidebarSearchWrapper.style.display = 'none';
@@ -2749,8 +2872,16 @@ function applyRoleAccessControl() {
             switchTab('dashboard');
         }
     } else if (isPasarMinggu || isCikokol) {
-        const hideEl = el => { if (el) el.style.setProperty('display', 'none', 'important'); };
-        const showEl = el => { if (el) el.style.setProperty('display', 'flex', 'important'); };
+        const hideEl = el => {
+            if (!el) return;
+            if (typeof el.setAttribute === 'function') el.setAttribute('data-access-hidden', '1');
+            el.style.setProperty('display', 'none', 'important');
+        };
+        const showEl = el => {
+            if (!el) return;
+            if (typeof el.removeAttribute === 'function') el.removeAttribute('data-access-hidden');
+            el.style.setProperty('display', 'flex', 'important');
+        };
         const taskScope = isCikokol ? 'barang' : getActiveTaskTypeScope();
         const isPurchasing = !isCikokol && isPurchasingUser(r, currentUserUid);
         const isScopedSubAdmin = !isCikokol && (isPurchasing || taskScope === 'tukar_faktur' || taskScope === 'barang');
@@ -2845,6 +2976,7 @@ function applyRoleAccessControl() {
         if (navReports) navReports.style.display = 'none';
         if (navSettings) navSettings.style.display = 'none';
     }
+    syncMasterDataSidebarVisibility();
 }
 
 function switchTab(viewId, el) {
@@ -8266,34 +8398,165 @@ window.loginAsLocalDemoAdmin = loginAsLocalDemoAdmin;
 
 let adminAuthUnsubscribe = null;
 let adminAuthUid = null;
+let defaultBranchSelectorHtml = null;
+
+function resolveDeterministicAuthProfile(user) {
+    if (!user) return null;
+    const uid = String(user.uid || '').trim();
+    const uEmail = String(user.email || '').toLowerCase().trim();
+    if (uid === 'ekWW9ot1p7Rj7YcNIHnXUz2jMH92' || uEmail === 'admincikokol@gmail.com') {
+        return { role: 'admin_cikokol', branchId: 'cikokol', branchName: 'Cikokol' };
+    }
+    const inferredCikokol = (typeof window !== 'undefined' && window.PasarMingguScope && typeof window.PasarMingguScope.inferCikokolRoleFromAuth === 'function')
+        ? window.PasarMingguScope.inferCikokolRoleFromAuth(uEmail, uid)
+        : null;
+    if (inferredCikokol) {
+        return { role: inferredCikokol.role, branchId: 'cikokol', branchName: inferredCikokol.branchName || 'Cikokol' };
+    }
+    if (uid === 'pHWTAEX1SpXx879UQITljiho35x1') {
+        return { role: 'purchasing', branchId: 'pasar_minggu', branchName: 'Pasar Minggu' };
+    }
+    const inferredPM = (typeof window !== 'undefined' && window.PasarMingguScope && typeof window.PasarMingguScope.inferRoleAndBranchFromEmail === 'function')
+        ? window.PasarMingguScope.inferRoleAndBranchFromEmail(uEmail)
+        : null;
+    if (inferredPM) {
+        return { role: inferredPM.role, branchId: 'pasar_minggu', branchName: inferredPM.branchName || 'Pasar Minggu' };
+    }
+    if (uEmail.includes('dm2')) {
+        return { role: 'admin_dm2', branchId: 'dm2', branchName: 'DM2' };
+    }
+    if (uEmail.includes('kawanlama') || uEmail.includes('kawan_lama') || uEmail.includes('klg')) {
+        return { role: 'kawan_lama', branchId: 'pusat', branchName: 'Pusat' };
+    }
+    if (uEmail.includes('sales')) {
+        return { role: 'sales_admin', branchId: 'pusat', branchName: 'Pusat' };
+    }
+    return null;
+}
+
+function applyAdminSessionToUi(session) {
+    const uid = String(session?.uid || '').trim();
+    const uEmail = String(session?.email || '').toLowerCase().trim();
+    const uRole = String(session?.role || 'super_admin').toLowerCase().trim();
+    const rawBranchId = session?.branchId || 'pusat';
+    const branchName = session?.branchName || '';
+
+    currentUserRole = uRole;
+    window.currentUserRole = uRole;
+    currentUserEmail = uEmail;
+    window.currentUserEmail = uEmail;
+    currentUserUid = uid;
+    window.currentUserUid = uid;
+
+    let resolvedBranchId = normalizeAppBranchId(rawBranchId, 'pusat');
+    if (isPasarMingguAdmin(currentUserRole, resolvedBranchId)) {
+        resolvedBranchId = 'pasar_minggu';
+    } else if (isCikokolAdmin(currentUserRole, resolvedBranchId, currentUserUid, currentUserEmail)) {
+        resolvedBranchId = 'cikokol';
+    }
+    currentUserBranchId = resolvedBranchId;
+
+    applyRoleAccessControl();
+
+    const branchWrapper = document.getElementById('branch-selector-wrapper');
+    if (branchWrapper && defaultBranchSelectorHtml === null && typeof branchWrapper.querySelector === 'function' && branchWrapper.querySelector('#header-branch-filter')) {
+        defaultBranchSelectorHtml = branchWrapper.innerHTML;
+    }
+
+    if (isPasarMingguAdmin(currentUserRole, currentUserBranchId)) {
+        const pmScope = getActiveTaskTypeScope();
+        const pmSuffix = isPurchasingUser(currentUserRole, currentUserUid)
+            ? ' &middot; Purchasing'
+            : (pmScope === 'tukar_faktur' ? ' &middot; Finance' : (pmScope === 'barang' ? ' &middot; Barang' : ''));
+        if (branchWrapper) {
+            branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Pasar Minggu${pmSuffix}</span>`;
+        }
+    } else if (isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail)) {
+        if (branchWrapper) {
+            branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Cikokol</span>`;
+        }
+    } else if (currentUserRole === 'branch_admin' || currentUserRole === 'branch') {
+        const branchTitle = (branchName || currentUserBranchId || 'Cikokol').toUpperCase();
+        if (branchWrapper) {
+            branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang ${branchTitle}</span>`;
+        }
+    } else if (currentUserRole === 'admin_dm2' || currentUserRole === 'dm2' || currentUserRole === 'admintrafficdm2' || currentUserRole === 'traffic_dm2' || (currentUserRole || '').includes('dm2') || (currentUserRole || '').includes('traffic')) {
+        if (branchWrapper) {
+            branchWrapper.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-shield-check me-1"></i> Traffic DM2</span>`;
+        }
+    } else if (isKawanLamaUser(currentUserRole)) {
+        if (branchWrapper) {
+            branchWrapper.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building-check me-1"></i> Kawan Lama Group</span>`;
+        }
+    } else {
+        if (branchWrapper && defaultBranchSelectorHtml !== null && typeof branchWrapper.querySelector === 'function' && !branchWrapper.querySelector('#header-branch-filter')) {
+            branchWrapper.innerHTML = defaultBranchSelectorHtml;
+        }
+        const branchSelect = document.getElementById('header-branch-filter');
+        if (branchSelect) branchSelect.value = 'all';
+    }
+
+    const profileName = document.getElementById('profile-name');
+    const profileRole = document.getElementById('profile-role');
+    const profileAvatar = document.getElementById('profile-avatar');
+
+    const isPM = isPasarMingguAdmin(currentUserRole, currentUserBranchId);
+    const isCK = !isPM && isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail);
+    const roleDisplayName = getRoleDisplayName(currentUserRole);
+    let nameText = session?.name || '';
+    if (isPM || isCK || !nameText || nameText.toLowerCase() === 'admin' || nameText.toLowerCase() === 'admin logistik' || currentUserRole === 'super_admin') {
+        nameText = (isCK && session?.name && !['admin', 'admin logistik'].includes(String(session.name).toLowerCase())) ? session.name : roleDisplayName;
+    }
+
+    if (profileName) profileName.innerText = nameText;
+    if (profileRole) {
+        if (isPM || isCK) {
+            const emailLabel = escapeCourierText(uEmail || 'Online');
+            profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1 text-truncate" style="color: #10B981; font-weight: 500; max-width: 150px;" title="${emailLabel}"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block; flex-shrink: 0;"></span><span class="text-truncate">${emailLabel}</span></span>`;
+        } else if (nameText.toLowerCase().includes('admin') && roleDisplayName.toLowerCase().includes('admin')) {
+            profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>Online</span>`;
+        } else {
+            profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>${roleDisplayName}</span>`;
+        }
+    }
+
+    const targetAvatar = getRoleAvatarUrl(currentUserRole, nameText);
+    if (profileAvatar) {
+        profileAvatar.onerror = function() {
+            this.onerror = null;
+            this.src = '/assets/avatars/admin_super.svg';
+        };
+        if (typeof profileAvatar.getAttribute !== 'function' || profileAvatar.getAttribute('src') !== targetAvatar) {
+            profileAvatar.src = targetAvatar;
+        }
+    }
+
+    if (typeof initDefaultDateFilters === 'function') initDefaultDateFilters();
+    if (typeof switchBranchFilter === 'function') {
+        try {
+            switchBranchFilter(getActiveBranchId());
+        } catch (err) {
+            console.error('switchBranchFilter error:', err);
+        }
+    }
+
+    return { nameText, roleDisplayName, targetAvatar };
+}
+
 function applyCachedAdminProfile(cached) {
     if (!cached || !cached.uid || window.isDemoMode) return false;
+    applyAdminSessionToUi({
+        uid: cached.uid,
+        email: cached.email || '',
+        role: cached.role || 'super_admin',
+        branchId: cached.branchId || 'pusat',
+        branchName: cached.branchName || '',
+        name: cached.name || ''
+    });
     const loginScreen = document.getElementById('login-screen');
     const mainWrapper = document.getElementById('main-wrapper');
     if (loginScreen) loginScreen.style.setProperty('display', 'none', 'important');
     if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
-    if (cached.role) currentUserRole = cached.role;
-    if (cached.branchId) currentUserBranchId = cached.branchId;
-    if (cached.uid) {
-        currentUserUid = String(cached.uid).trim();
-        window.currentUserUid = currentUserUid;
-    }
-    if (cached.email) {
-        currentUserEmail = String(cached.email).toLowerCase().trim();
-        window.currentUserEmail = currentUserEmail;
-    }
-    const profileName = document.getElementById('profile-name');
-    const profileRole = document.getElementById('profile-role');
-    const profileAvatar = document.getElementById('profile-avatar');
-    if (profileName && cached.name) profileName.innerText = cached.name;
-    if (profileRole && cached.roleDisplayName) {
-        profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>Online</span>`;
-    }
-    if (profileAvatar && cached.avatar) {
-        profileAvatar.src = cached.avatar;
-    }
-    applyRoleAccessControl();
-    if (typeof initDefaultDateFilters === 'function') initDefaultDateFilters();
     window.AdminRuntime?.schedule('trips');
     return true;
 }
@@ -8375,12 +8638,52 @@ function initAuthListener() {
             const mainWrapper = document.getElementById('main-wrapper');
 
             if (user && !user.isAnonymous) {
+                const uEmailEarly = (user.email || '').toLowerCase().trim();
+                let cachedForThisUser = null;
+                try {
+                    const rawCached = typeof localStorage !== 'undefined' ? localStorage.getItem('wtrack_cached_user_profile') : null;
+                    if (rawCached) {
+                        const parsedCached = JSON.parse(rawCached);
+                        if (parsedCached && parsedCached.uid === user.uid) {
+                            cachedForThisUser = parsedCached;
+                        }
+                    }
+                } catch (e) {}
+
+                const deterministic = resolveDeterministicAuthProfile(user);
+                let dashboardRevealed = false;
+                const revealAuthenticatedDashboard = () => {
+                    if (dashboardRevealed) return;
+                    dashboardRevealed = true;
+                    const loginBtn = document.getElementById('btn-login-submit');
+                    if (loginBtn) {
+                        loginBtn.disabled = false;
+                        loginBtn.innerText = 'SIGN IN';
+                    }
+                    if (loginScreen) loginScreen.style.setProperty('display', 'none', 'important');
+                    if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
+                    setTimeout(() => {
+                        if (typeof initMaps === 'function') initMaps();
+                        if (typeof map !== 'undefined' && map && typeof map.invalidateSize === 'function') map.invalidateSize();
+                        if (typeof mapMonitor !== 'undefined' && mapMonitor && typeof mapMonitor.invalidateSize === 'function') mapMonitor.invalidateSize();
+                        if (typeof mapDispatch !== 'undefined' && mapDispatch && typeof mapDispatch.invalidateSize === 'function') mapDispatch.invalidateSize();
+                    }, 300);
+                };
+
+                if (deterministic || cachedForThisUser) {
+                    applyAdminSessionToUi({
+                        uid: user.uid,
+                        email: uEmailEarly,
+                        role: deterministic ? deterministic.role : (cachedForThisUser.role || 'super_admin'),
+                        branchId: deterministic ? deterministic.branchId : (cachedForThisUser.branchId || 'pusat'),
+                        branchName: deterministic ? deterministic.branchName : (cachedForThisUser.branchName || ''),
+                        name: cachedForThisUser?.name || ''
+                    });
+                    revealAuthenticatedDashboard();
+                }
+
                 initRtdbListener(user.uid);
-                if (typeof initDefaultDateFilters === 'function') initDefaultDateFilters();
-                window.AdminRuntime?.schedule('trips');
                 checkAccountDeletionPermission();
-                if (loginScreen) loginScreen.style.setProperty('display', 'none', 'important');
-                if (mainWrapper) mainWrapper.style.setProperty('display', 'flex', 'important');
 
                 const currentDb = getDb();
                 if (currentDb) {
@@ -8419,93 +8722,25 @@ function initAuthListener() {
                             }
                         }
 
-                        currentUserRole = uRole;
-                        window.currentUserRole = uRole;
-                        currentUserEmail = uEmail;
-                        window.currentUserEmail = uEmail;
-                        currentUserUid = user.uid;
-                        window.currentUserUid = user.uid;
                         const isCKLogin = isCikokolAdmin(uRole, uData.branchId || (inferredCikokol && inferredCikokol.branchId), user.uid, uEmail);
                         const defaultBranch = (uRole === 'admin_dm2' || uRole === 'dm2')
                             ? 'dm2'
                             : (isPasarMingguAdmin(uRole, uData.branchId || (inferredPM && inferredPM.branchId))
                                 ? 'pasar_minggu'
                                 : (isCKLogin ? 'cikokol' : 'pusat'));
-                        currentUserBranchId = normalizeAppBranchId(uData.branchId || (inferredPM && inferredPM.branchId) || (inferredCikokol && inferredCikokol.branchId) || defaultBranch, defaultBranch);
-                        if (isPasarMingguAdmin(currentUserRole, currentUserBranchId)) {
-                            currentUserBranchId = 'pasar_minggu';
-                        } else if (isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail)) {
-                            currentUserBranchId = 'cikokol';
-                        }
+                        const resolvedBranchId = normalizeAppBranchId(
+                            uData.branchId || (inferredPM && inferredPM.branchId) || (inferredCikokol && inferredCikokol.branchId) || defaultBranch,
+                            defaultBranch
+                        );
 
-                        applyRoleAccessControl();
-
-                        const branchWrapper = document.getElementById('branch-selector-wrapper');
-                        const branchSelect = document.getElementById('header-branch-filter');
-
-                        if (isPasarMingguAdmin(currentUserRole, currentUserBranchId)) {
-                            const pmScope = getActiveTaskTypeScope();
-                            const pmSuffix = isPurchasingUser(currentUserRole, currentUserUid)
-                                ? ' &middot; Purchasing'
-                                : (pmScope === 'tukar_faktur' ? ' &middot; Finance' : (pmScope === 'barang' ? ' &middot; Barang' : ''));
-                            if (branchWrapper) {
-                                branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Pasar Minggu${pmSuffix}</span>`;
-                            }
-                        } else if (isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail)) {
-                            if (branchWrapper) {
-                                branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang Cikokol</span>`;
-                            }
-                        } else if (currentUserRole === 'branch_admin' || currentUserRole === 'branch') {
-                            const branchTitle = (uData.branchName || currentUserBranchId || 'Cikokol').toUpperCase();
-                            if (branchWrapper) {
-                                branchWrapper.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building me-1"></i> Cabang ${branchTitle}</span>`;
-                            }
-                        } else if (currentUserRole === 'admin_dm2' || currentUserRole === 'dm2' || currentUserRole === 'admintrafficdm2' || currentUserRole === 'traffic_dm2' || (currentUserRole || '').includes('dm2') || (currentUserRole || '').includes('traffic')) {
-                            if (branchWrapper) {
-                                branchWrapper.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-shield-check me-1"></i> Traffic DM2</span>`;
-                            }
-                        } else if (isKawanLamaUser(currentUserRole)) {
-                            if (branchWrapper) {
-                                branchWrapper.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 fw-bold" style="font-size: 0.8rem;"><i class="bi bi-building-check me-1"></i> Kawan Lama Group</span>`;
-                            }
-                        } else {
-                            if (branchSelect) branchSelect.value = 'all';
-                        }
-
-                        const profileName = document.getElementById('profile-name');
-                        const profileRole = document.getElementById('profile-role');
-                        const profileAvatar = document.getElementById('profile-avatar');
-
-                        const isPM = isPasarMingguAdmin(currentUserRole, currentUserBranchId);
-                        const isCK = !isPM && isCikokolAdmin(currentUserRole, currentUserBranchId, currentUserUid, currentUserEmail);
-                        const roleDisplayName = getRoleDisplayName(currentUserRole);
-                        let nameText = uData.name;
-                        if (isPM || isCK || !nameText || nameText.toLowerCase() === 'admin' || nameText.toLowerCase() === 'admin logistik' || currentUserRole === 'super_admin') {
-                            nameText = (isCK && uData.name && !['admin', 'admin logistik'].includes(String(uData.name).toLowerCase())) ? uData.name : roleDisplayName;
-                        }
-
-                        if (profileName) profileName.innerText = nameText;
-                        if (profileRole) {
-                            if (isPM || isCK) {
-                                const emailLabel = escapeCourierText(uEmail || 'Online');
-                                profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1 text-truncate" style="color: #10B981; font-weight: 500; max-width: 150px;" title="${emailLabel}"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block; flex-shrink: 0;"></span><span class="text-truncate">${emailLabel}</span></span>`;
-                            } else if (nameText.toLowerCase().includes('admin') && roleDisplayName.toLowerCase().includes('admin')) {
-                                profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>Online</span>`;
-                            } else {
-                                profileRole.innerHTML = `<span class="d-inline-flex align-items-center gap-1" style="color: #10B981; font-weight: 500;"><span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981; display: inline-block;"></span>${roleDisplayName}</span>`;
-                            }
-                        }
-
-                        const targetAvatar = getRoleAvatarUrl(currentUserRole, nameText);
-                        if (profileAvatar) {
-                            profileAvatar.onerror = function() {
-                                this.onerror = null;
-                                this.src = '/assets/avatars/admin_super.svg';
-                            };
-                            if (profileAvatar.getAttribute('src') !== targetAvatar) {
-                                profileAvatar.src = targetAvatar;
-                            }
-                        }
+                        const { nameText, roleDisplayName, targetAvatar } = applyAdminSessionToUi({
+                            uid: user.uid,
+                            email: uEmail,
+                            role: uRole,
+                            branchId: resolvedBranchId,
+                            branchName: uData.branchName || '',
+                            name: uData.name || ''
+                        });
 
                         try {
                             localStorage.setItem('wtrack_cached_user_profile', JSON.stringify({
@@ -8513,19 +8748,14 @@ function initAuthListener() {
                                 email: uEmail,
                                 role: currentUserRole,
                                 branchId: currentUserBranchId,
+                                branchName: uData.branchName || '',
                                 name: nameText,
                                 roleDisplayName: roleDisplayName,
                                 avatar: targetAvatar
                             }));
                         } catch(e) {}
 
-                        if (typeof switchBranchFilter === 'function') {
-                            try {
-                                switchBranchFilter(getActiveBranchId());
-                            } catch (err) {
-                                console.error('switchBranchFilter error:', err);
-                            }
-                        }
+                        revealAuthenticatedDashboard();
 
                         if (!doc.exists || !doc.data().role) {
                             currentDb.collection('users').doc(user.uid).set({
@@ -8536,24 +8766,50 @@ function initAuthListener() {
                                 updatedAt: firebase.firestore.Timestamp.now()
                             }, { merge: true });
                         }
-                    }).catch(e => console.warn("Could not fetch user role:", e));
+                    }).catch(e => {
+                        console.warn("Could not fetch user role:", e);
+                        if (!dashboardRevealed) {
+                            applyAdminSessionToUi({
+                                uid: user.uid,
+                                email: uEmailEarly,
+                                role: deterministic ? deterministic.role : 'super_admin',
+                                branchId: deterministic ? deterministic.branchId : 'pusat',
+                                branchName: deterministic ? deterministic.branchName : '',
+                                name: ''
+                            });
+                            revealAuthenticatedDashboard();
+                        }
+                    });
+                } else {
+                    if (!dashboardRevealed) {
+                        applyAdminSessionToUi({
+                            uid: user.uid,
+                            email: uEmailEarly,
+                            role: deterministic ? deterministic.role : 'super_admin',
+                            branchId: deterministic ? deterministic.branchId : 'pusat',
+                            branchName: deterministic ? deterministic.branchName : '',
+                            name: ''
+                        });
+                        revealAuthenticatedDashboard();
+                    }
                 }
-
-                setTimeout(() => {
-                    if (typeof initMaps === 'function') initMaps();
-                    if (typeof map !== 'undefined' && map && typeof map.invalidateSize === 'function') map.invalidateSize();
-                    if (typeof mapMonitor !== 'undefined' && mapMonitor && typeof mapMonitor.invalidateSize === 'function') mapMonitor.invalidateSize();
-                    if (typeof mapDispatch !== 'undefined' && mapDispatch && typeof mapDispatch.invalidateSize === 'function') mapDispatch.invalidateSize();
-                }, 300);
             } else {
                 detachRtdbListener();
                 currentOnlineCouriers = {};
+                currentUserRole = 'super_admin';
+                window.currentUserRole = 'super_admin';
+                currentUserBranchId = 'pusat';
                 currentUserEmail = '';
                 window.currentUserEmail = '';
                 currentUserUid = '';
                 window.currentUserUid = '';
                 accountDeletionAllowed = false;
                 accountDeletionCheckedFor = null;
+                const loginBtn = document.getElementById('btn-login-submit');
+                if (loginBtn) {
+                    loginBtn.disabled = false;
+                    loginBtn.innerText = 'SIGN IN';
+                }
                 if (loginScreen) loginScreen.style.setProperty('display', 'flex', 'important');
                 if (mainWrapper) mainWrapper.style.setProperty('display', 'none', 'important');
             }
