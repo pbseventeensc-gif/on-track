@@ -1,0 +1,9 @@
+{
+  "install": "npm ci --no-audit --no-fund",
+  "terminals": [
+    {
+      "name": "Local Preview",
+      "command": "node scripts/local-sandbox.cjs"
+    }
+  ]
+}
