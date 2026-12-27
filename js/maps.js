@@ -216,6 +216,40 @@ function getCourierLocationTimestampMs(data) {
     return 0;
 }
 
+function formatCourierGpsAgeLabel(ts, nowMs = Date.now()) {
+    if (!ts) {
+        return { isStale: false, ageText: '', statusText: 'LIVE GPS ON-TRACK' };
+    }
+    const diffMs = Math.max(0, nowMs - ts);
+    const STALE_MS = 5 * 60 * 1000;
+    const mins = Math.floor(diffMs / 60000);
+
+    if (diffMs < STALE_MS) {
+        return {
+            isStale: false,
+            ageText: mins < 1 ? 'Baru saja' : `${mins} mnt lalu`,
+            statusText: 'LIVE GPS ON-TRACK'
+        };
+    }
+
+    let ageText;
+    if (mins < 60) {
+        ageText = `${mins} mnt lalu`;
+    } else if (mins < 24 * 60) {
+        const hours = Math.floor(mins / 60);
+        ageText = `${hours} jam lalu`;
+    } else {
+        const days = Math.floor(mins / (24 * 60));
+        ageText = `${days} hari lalu`;
+    }
+
+    return {
+        isStale: true,
+        ageText,
+        statusText: `GPS OFFLINE · Terakhir aktif ${ageText}`
+    };
+}
+
 function matchesFocusedDriver(focusedId, candidateId) {
     if (!focusedId) return true;
     if (!candidateId) return false;
@@ -396,26 +430,37 @@ function updateMapMarkers(filter = "") {
             }
         }
 
-        for (const { canonicalKey, id, c, name } of dedupedCouriers.values()) {
+        const nowMs = Date.now();
+        for (const { canonicalKey, id, c, name, ts } of dedupedCouriers.values()) {
             activeCourierKeys.add(canonicalKey);
 
             const color = window.getCourierColor(id, name);
             const pos = [parseFloat(c.lat), parseFloat(c.lng)];
             const livePhotoUrl = (typeof window.getCourierPhoto === 'function') ? window.getCourierPhoto(id, name) : null;
+            const gpsState = formatCourierGpsAgeLabel(ts, nowMs);
+            const isStale = gpsState.isStale;
+            const pinColor = isStale ? '#94A3B8' : color;
+            const dotColor = isStale ? '#94A3B8' : '#10B981';
+            const pinTitle = isStale
+                ? `Kurir: ${name} (GPS Offline · ${gpsState.ageText})`
+                : `Kurir: ${name}`;
 
             let liveIconHtml = '';
             if (livePhotoUrl) {
                 const fallbackAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name || id)}&background=0f172a&color=fff&bold=true`;
+                const staleWrapperStyle = isStale ? 'opacity:0.75; filter:grayscale(85%);' : '';
                 liveIconHtml = `
-                    <div style="position:relative; width:34px; height:34px; cursor:pointer;" title="Kurir: ${name}">
-                        <div style="width:34px; height:34px; border-radius:50%; border:2.5px solid #ffffff; box-shadow:0 0 10px ${color}, 0 2px 6px rgba(0,0,0,0.3); overflow:hidden; background:#ffffff;">
+                    <div style="position:relative; width:34px; height:34px; cursor:pointer;" title="${pinTitle}">
+                        <div style="width:34px; height:34px; border-radius:50%; border:2.5px solid #ffffff; box-shadow:0 0 10px ${pinColor}, 0 2px 6px rgba(0,0,0,0.3); overflow:hidden; background:#ffffff; ${staleWrapperStyle}">
                             <img src="${livePhotoUrl}" onerror="this.onerror=null;this.src='${fallbackAvatar}';" style="width:100%; height:100%; object-fit:cover;" alt="${name}">
                         </div>
-                        <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#10B981; border:2px solid #fff;"></span>
+                        <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:${dotColor}; border:2px solid #fff;"></span>
                     </div>
                 `;
             } else {
-                liveIconHtml = `<div style="background:${color}; width:28px; height:28px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 10px ${color}; display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; font-weight:bold; cursor:pointer;"><i class="bi bi-geo-alt-fill"></i></div>`;
+                const fallbackBg = isStale ? '#64748B' : color;
+                const fallbackShadow = isStale ? '#94A3B8' : color;
+                liveIconHtml = `<div style="background:${fallbackBg}; width:28px; height:28px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 10px ${fallbackShadow}; display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; font-weight:bold; cursor:pointer;" title="${pinTitle}"><i class="bi bi-geo-alt-fill"></i></div>`;
             }
 
             const courierIcon = L.divIcon({
@@ -425,13 +470,19 @@ function updateMapMarkers(filter = "") {
                 iconAnchor: livePhotoUrl ? [17, 17] : [14, 14]
             });
 
+            const statusBadgeHtml = isStale
+                ? `<div style="color:#64748B; font-size:10px; font-weight:800; letter-spacing:0.4px;">LOKASI TERAKHIR (GPS OFFLINE)</div>
+                   <div style="color:#B45309; font-size:10px; font-weight:700; margin-top:2px;">Terakhir aktif ${gpsState.ageText}</div>`
+                : `<div style="color:${color}; font-size:10px; font-weight:800; letter-spacing:0.5px;">LIVE GPS ON-TRACK</div>
+                   ${gpsState.ageText ? `<div style="color:#64748B; font-size:10px; font-weight:600; margin-top:2px;">Update: ${gpsState.ageText}</div>` : ''}`;
+
             const popupHtml = `
                 <div style="min-width:160px; font-family: inherit;">
                     <div class="d-flex align-items-center gap-2 mb-1">
-                        ${livePhotoUrl ? `<img src="${livePhotoUrl}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:1px solid ${color};">` : ''}
+                        ${livePhotoUrl ? `<img src="${livePhotoUrl}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:1px solid ${pinColor}; ${isStale ? 'filter:grayscale(85%); opacity:0.8;' : ''}">` : ''}
                         <div style="font-weight:800; font-size:13px; color:#111827;">${name}</div>
                     </div>
-                    <div style="color:${color}; font-size:10px; font-weight:800; letter-spacing:0.5px;">LIVE GPS ON-TRACK</div>
+                    ${statusBadgeHtml}
                     <button class="btn btn-xs btn-dark w-100 mt-2 py-1 fw-bold" style="font-size:0.7rem; border-radius:6px;" onclick="setFocusedDriver('${id}')">
                         <i class="bi bi-crosshair me-1"></i> Fokus Driver Ini
                     </button>
@@ -443,6 +494,8 @@ function updateMapMarkers(filter = "") {
             let entry = window.liveCourierMarkerInstances[canonicalKey];
             if (entry) {
                 const identityChanged = (entry.driverId !== id || entry.name !== name);
+                const iconChanged = (entry.photoUrl !== livePhotoUrl || entry.color !== color || identityChanged || entry.isStale !== isStale);
+                const popupChanged = (iconChanged || entry.ageText !== gpsState.ageText);
                 entry.driverId = id;
                 entry.name = name;
                 // Smooth position update WITHOUT destroying the DOM or re-loading images
@@ -461,11 +514,17 @@ function updateMapMarkers(filter = "") {
                         monitorCouriersLayer.removeLayer(entry.mMon);
                     }
                 }
-                if (entry.photoUrl !== livePhotoUrl || entry.color !== color || identityChanged) {
-                    if (entry.mDash) { entry.mDash.setIcon(courierIcon); entry.mDash.setPopupContent(popupHtml); }
-                    if (entry.mMon) { entry.mMon.setIcon(courierIcon); entry.mMon.setPopupContent(popupHtml); }
+                if (iconChanged) {
+                    if (entry.mDash) entry.mDash.setIcon(courierIcon);
+                    if (entry.mMon) entry.mMon.setIcon(courierIcon);
                     entry.photoUrl = livePhotoUrl;
                     entry.color = color;
+                    entry.isStale = isStale;
+                }
+                if (popupChanged) {
+                    if (entry.mDash) entry.mDash.setPopupContent(popupHtml);
+                    if (entry.mMon) entry.mMon.setPopupContent(popupHtml);
+                    entry.ageText = gpsState.ageText;
                 }
             } else {
                 const newEntry = {
@@ -474,7 +533,9 @@ function updateMapMarkers(filter = "") {
                     photoUrl: livePhotoUrl,
                     color: color,
                     driverId: id,
-                    name: name
+                    name: name,
+                    isStale: isStale,
+                    ageText: gpsState.ageText
                 };
                 if (typeof tripMarkersLayer !== 'undefined' && tripMarkersLayer) {
                     newEntry.mDash = L.marker(pos, { icon: courierIcon }).addTo(tripMarkersLayer);
@@ -1053,3 +1114,13 @@ window.addEventListener('load', () => {
     initMaps();
     initAutocomplete();
 });
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !window._wtrackStaleGpsTimer) {
+    window._wtrackStaleGpsTimer = setInterval(() => {
+        if (document.hidden) return;
+        const instances = window.liveCourierMarkerInstances;
+        if (instances && Object.keys(instances).length > 0 && typeof updateMapMarkers === 'function') {
+            updateMapMarkers();
+        }
+    }, 60 * 1000);
+}
