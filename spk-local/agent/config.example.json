@@ -1,0 +1,13 @@
+{
+  "serverUrl": "https://GANTI-DENGAN-URL-CLOUDFLARE-TUNNEL.trycloudflare.com",
+  "apiKey": "GANTI-DENGAN-ISI-AGENT-KEY-TXT",
+  "watchFolder": "C:\\SPK_AUTO",
+  "designerName": "",
+  "pollIntervalSeconds": 5,
+  "stabilitySeconds": 5,
+  "firstRunMode": "ignoreExisting",
+  "includeSubfolders": false,
+  "maxFilesPerCycle": 10,
+  "retryBaseSeconds": 10,
+  "requestTimeoutSeconds": 30
+}

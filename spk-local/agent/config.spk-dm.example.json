@@ -1,0 +1,13 @@
+{
+  "serverUrl": "https://GANTI-DENGAN-SERVER-WTRACK",
+  "apiKey": "GANTI-DENGAN-API-KEY-AGENT",
+  "watchFolder": "\\\\NasWellenDM\\Data_Spk\\SPK DM",
+  "designerName": "",
+  "pollIntervalSeconds": 5,
+  "stabilitySeconds": 5,
+  "firstRunMode": "ignoreExisting",
+  "includeSubfolders": false,
+  "maxFilesPerCycle": 10,
+  "retryBaseSeconds": 10,
+  "requestTimeoutSeconds": 30
+}

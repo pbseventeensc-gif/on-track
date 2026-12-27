@@ -1,0 +1,232 @@
+/* ==========================================================================
+   Wellen Print ERP — Colors & Type
+   Extends Mantine (mantine.dev) token structure with the Wellen Print brand.
+   Primary = Wellen Print orange (#CC6100). Neutrals = cool slate grays
+   matching the product design sample. Built for ERP / general applications.
+   ========================================================================== */
+
+/* ---- Fonts ---------------------------------------------------------------
+   Wellen Print uses Inter (UI + Mantine ecosystem) and JetBrains Mono (codes/IDs).
+   @font-face sources the real families from the Fontsource CDN (jsDelivr) so
+   the brand type renders everywhere out of the box. To self-host, upload the
+   .woff2 to fonts/ and repoint src to the local path. --font-sans / --font-mono
+   keep system fallbacks if the network is unavailable.
+   -------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/spk-local/vendor/inter.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/spk-local/vendor/jetbrains-mono.woff2') format('woff2');
+}
+
+:root {
+  /* ======================================================================
+     1. BRAND COLOR — orange scale, Wellen Print brand #CC6100
+     Mantine convention: 10 shades, index 6 = primary filled color.
+     ====================================================================== */
+  --primary-50:  #FFF4E8;
+  --primary-100: #FFE3C2;
+  --primary-200: #FFCF99;
+  --primary-300: #FFB866;
+  --primary-400: #E88520;
+  --primary-500: #D97000;
+  --primary-600: #CC6100;  /* BRAND — Wellen Print orange */
+  --primary-700: #B05500;
+  --primary-800: #8F4400;
+  --primary-900: #6B3300;
+
+  /* Mantine-style aliases */
+  --color-primary:        var(--primary-600);
+  --color-primary-hover:  var(--primary-700);
+  --color-primary-active: var(--primary-800);
+  --color-primary-light:  var(--primary-50);   /* tinted backgrounds */
+  --color-primary-light-hover: var(--primary-100);
+  --color-primary-contrast: #ffffff;           /* text on filled primary */
+
+  /* ======================================================================
+     2. NEUTRALS — cool slate scale (matches product sample)
+     Used for text, borders, surfaces. Wordmark navy lives at gray-900.
+     ====================================================================== */
+  --gray-25:  #fcfcfd;
+  --gray-50:  #f9fafb;
+  --gray-100: #f2f4f7;
+  --gray-200: #eaecf0;
+  --gray-300: #d0d5dd;
+  --gray-400: #98a2b3;
+  --gray-500: #667085;
+  --gray-600: #475467;
+  --gray-700: #344054;
+  --gray-800: #1d2939;
+  --gray-900: #101828;  /* near-black navy — matches Wellen wordmark */
+
+  /* ======================================================================
+     3. SEMANTIC COLORS (Mantine-style 50/600/700 triplets)
+     ====================================================================== */
+  --success-50:  #ecfdf3;
+  --success-100: #dcfce7;
+  --success-500: #12b76a;
+  --success-600: #039855;
+  --success-700: #027a48;
+
+  --warning-50:  #fffaeb;
+  --warning-100: #fef3c7;
+  --warning-500: #f79009;
+  --warning-600: #dc6803;
+  --warning-700: #b54708;
+
+  --error-50:  #fef3f2;
+  --error-500: #f04438;
+  --error-600: #d92d20;
+  --error-700: #b42318;
+
+  --info-50:  #eff8ff;
+  --info-100: #dbeafe;
+  --info-500: #2e90fa;
+  --info-600: #1570ef;
+  --info-700: #175cd3;
+
+  /* online presence dot (sample) */
+  --presence-online:  #12b76a;
+  --presence-away:    #f79009;
+  --presence-busy:    #f04438;
+  --presence-offline: #98a2b3;
+
+  /* ======================================================================
+     4. SEMANTIC SURFACE / TEXT / BORDER TOKENS
+     ====================================================================== */
+  --fg-1: var(--gray-900);   /* primary text / headings */
+  --fg-2: var(--gray-700);   /* body text */
+  --fg-3: var(--gray-500);   /* secondary / meta text */
+  --fg-4: var(--gray-400);   /* placeholder / disabled */
+  --fg-on-primary: #ffffff;
+
+  --bg-body:    var(--gray-50);    /* app canvas */
+  --bg-surface: #ffffff;           /* cards, sidebar, menus */
+  --bg-subtle:  var(--gray-50);    /* hover rows, inset wells */
+  --bg-muted:   var(--gray-100);   /* chips, secondary fills */
+
+  --border-1: var(--gray-200);  /* default hairline */
+  --border-2: var(--gray-300);  /* inputs, stronger dividers */
+  --border-focus: var(--primary-400);
+
+  /* ======================================================================
+     5. TYPE SCALE (Mantine sizing — xs..xl + heading scale)
+     ====================================================================== */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 14px;   /* default UI body in dense ERP screens */
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+
+  --h1: 34px;
+  --h2: 26px;
+  --h3: 22px;
+  --h4: 18px;
+  --h5: 16px;
+  --h6: 14px;
+
+  --fw-regular: 400;   /* @kind font */
+  --fw-medium:  500;   /* @kind font */
+  --fw-semibold: 600;  /* @kind font */
+  --fw-bold:    700;   /* @kind font */
+
+  --lh-tight:  1.3;    /* @kind font */
+  --lh-snug:   1.45;   /* @kind font */
+  --lh-normal: 1.55;   /* @kind font */
+
+  --tracking-tight: -0.02em;  /* large headings & wordmark */
+  --tracking-normal: 0;
+
+  /* ======================================================================
+     6. SPACING (Mantine scale)
+     ====================================================================== */
+  --space-xs: 10px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 20px;
+  --space-xl: 32px;
+  /* finer steps for component internals */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ======================================================================
+     7. RADIUS (Mantine scale; default = md 8px to match sample cards)
+     ====================================================================== */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* ======================================================================
+     8. SHADOWS / ELEVATION (subtle, sample-matched)
+     ====================================================================== */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.10), 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 8px -2px rgba(16, 24, 40, 0.10), 0 2px 4px -2px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 12px 16px -4px rgba(16, 24, 40, 0.08), 0 4px 6px -2px rgba(16, 24, 40, 0.03);
+  --shadow-xl: 0 20px 24px -4px rgba(16, 24, 40, 0.08), 0 8px 8px -4px rgba(16, 24, 40, 0.03);
+  /* focus ring */
+  --ring-primary: 0 0 0 4px rgba(204, 97, 0, 0.20);
+  --ring-primary-sm: 0 0 0 3px rgba(204, 97, 0, 0.18);
+
+  /* ======================================================================
+     9. CONTROL HEIGHTS — ERP is field-dense; default to compact.
+     Use xs/sm for forms & table-edit rows, md for primary/standalone.
+     ====================================================================== */
+  --control-xs: 28px;   /* inline table edit, filter chips */
+  --control-sm: 32px;   /* DEFAULT for dense ERP forms */
+  --control-md: 36px;   /* comfortable / standalone */
+  --control-lg: 40px;   /* primary page actions */
+  --control-pad-sm: 10px;
+  --control-pad-md: 12px;
+  --control-font-sm: 13px;
+  --control-font-md: 14px;
+
+  /* transitions */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);  /* @kind other */
+  --dur-fast: 120ms;  /* @kind other */
+  --dur: 160ms;       /* @kind other */
+}
+
+/* ==========================================================================
+   SEMANTIC ELEMENT STYLES — apply these classes/tags directly
+   ========================================================================== */
+.ds-body {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--lh-normal);
+  color: var(--fg-2);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, .ds-h1 { font: var(--fw-bold) var(--h1)/var(--lh-tight) var(--font-sans); letter-spacing: var(--tracking-tight); color: var(--fg-1); margin: 0; }
+h2, .ds-h2 { font: var(--fw-bold) var(--h2)/var(--lh-tight) var(--font-sans); letter-spacing: var(--tracking-tight); color: var(--fg-1); margin: 0; }
+h3, .ds-h3 { font: var(--fw-semibold) var(--h3)/var(--lh-tight) var(--font-sans); color: var(--fg-1); margin: 0; }
+h4, .ds-h4 { font: var(--fw-semibold) var(--h4)/var(--lh-snug) var(--font-sans); color: var(--fg-1); margin: 0; }
+h5, .ds-h5 { font: var(--fw-semibold) var(--h5)/var(--lh-snug) var(--font-sans); color: var(--fg-1); margin: 0; }
+h6, .ds-h6 { font: var(--fw-semibold) var(--h6)/var(--lh-snug) var(--font-sans); color: var(--fg-1); margin: 0; }
+
+.ds-p          { font-size: var(--text-sm); line-height: var(--lh-normal); color: var(--fg-2); margin: 0; }
+.ds-text-meta  { font-size: var(--text-sm); color: var(--fg-3); }
+.ds-text-small { font-size: var(--text-xs); color: var(--fg-3); }
+.ds-label      { font-size: var(--text-sm); font-weight: var(--fw-medium); color: var(--fg-2); }
+.ds-mono       { font-family: var(--font-mono); font-size: var(--text-sm); }
+.ds-overline   { font-size: var(--text-xs); font-weight: var(--fw-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-3); }

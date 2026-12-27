@@ -1,0 +1,14 @@
+{
+  "serverUrl": "https://GANTI-DENGAN-SERVER-UJI-WTRACK",
+  "apiKey": "GANTI-DENGAN-API-KEY-AGENT",
+  "pollIntervalSeconds": 5,
+  "stabilitySeconds": 5,
+  "firstRunMode": "ignoreExisting",
+  "maxFilesPerCycle": 10,
+  "retryBaseSeconds": 10,
+  "requestTimeoutSeconds": 30,
+  "sources": [
+    { "documentType": "spk", "watchFolder": "\\\\192.168.1.21\\NASHWELLENDM\\Data_Spk\\SPK DM", "includeSubfolders": false, "importFromDate": "" },
+    { "documentType": "sj", "watchFolder": "\\\\192.168.1.21\\NASHWELLENDM\\DATA SURAT JALAN", "includeSubfolders": true, "importFromDate": "" }
+  ]
+}
