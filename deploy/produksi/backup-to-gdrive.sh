@@ -21,12 +21,12 @@ trap 'rm -rf "$STAGE_DIR"' EXIT
 echo "[$(date -Is)] Mulai backup data dari $DATA_DIR"
 
 # 1. Online backup SQLite memakai built-in node:sqlite (tanpa perlu install sqlite3 CLI)
-node -e '
+node - "$DATA_DIR" "$STAGE_DIR" <<'NODE_EOF'
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
-const dataDir = process.argv[1];
-const stageDir = process.argv[2];
+const dataDir = process.argv[2];
+const stageDir = process.argv[3];
 for (const name of ["workspace.sqlite", "sj-workspace.sqlite"]) {
   const src = path.join(dataDir, name);
   if (!fs.existsSync(src)) continue;
@@ -40,7 +40,7 @@ for (const name of ["workspace.sqlite", "sj-workspace.sqlite"]) {
   }
   console.log("Backed up:", name);
 }
-' "$DATA_DIR" "$STAGE_DIR"
+NODE_EOF
 
 # 2. Salin metadata penting (users & sync status)
 for f in auth-users.json sync-status.json; do
