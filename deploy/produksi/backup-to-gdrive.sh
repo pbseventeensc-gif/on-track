@@ -33,7 +33,8 @@ for (const name of ["workspace.sqlite", "sj-workspace.sqlite"]) {
   const dst = path.join(stageDir, name);
   const db = new DatabaseSync(src);
   try {
-    db.exec(`VACUUM INTO ${JSON.stringify(dst)}`);
+    const escapedDst = dst.replace(/'/g, "''");
+    db.exec(`VACUUM INTO '${escapedDst}'`);
   } finally {
     db.close();
   }
