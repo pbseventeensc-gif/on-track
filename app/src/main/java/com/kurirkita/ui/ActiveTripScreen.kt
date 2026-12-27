@@ -171,10 +171,22 @@ fun ActiveTripScreen(trip: Trip, onBack: () -> Unit, onChatClick: () -> Unit) {
     }
     var showCarPickerDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(currentTrip.branchId) {
+        val rawBranch = currentTrip.branchId.lowercase().replace(Regex("[^a-z0-9]+"), "")
+        val branchKey = when {
+            rawBranch.isEmpty() || rawBranch == "pusat" || rawBranch == "all" -> "pusat"
+            rawBranch == "cikokol" -> "cikokol"
+            rawBranch == "pasarminggu" || rawBranch == "pasming" -> "pasar_minggu"
+            else -> currentTrip.branchId.lowercase().trim().replace(Regex("\\s+"), "_")
+        }
         db.collection("config").document("tracking").addSnapshotListener { snap, _ ->
-            val radius = snap?.getDouble("geofenceRadius")?.toFloat()
-            if (radius != null) geofenceRadius = radius
+            val branches = snap?.get("branches") as? Map<*, *>
+            val branchCfg = branches?.get(branchKey) as? Map<*, *>
+            val branchRadius = (branchCfg?.get("geofenceRadius") as? Number)?.toFloat()
+                ?: (branchCfg?.get("minDistance") as? Number)?.toFloat()
+            val resolvedRadius = branchRadius
+                ?: if (branchKey == "pusat") snap?.getDouble("geofenceRadius")?.toFloat() else null
+            geofenceRadius = if (resolvedRadius != null && resolvedRadius > 0f) resolvedRadius else 200f
         }
     }
 

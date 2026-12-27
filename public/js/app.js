@@ -1263,6 +1263,7 @@ function switchBranchFilter(branchVal) {
         window.fleetModule.renderFleetInventoryView();
     }
     if (typeof syncMasterDataSidebarVisibility === 'function') syncMasterDataSidebarVisibility(branchVal);
+    if (typeof applyTrackingConfigToForm === 'function') applyTrackingConfigToForm(window._lastTrackingConfigDoc || {});
 }
 window.switchBranchFilter = switchBranchFilter;
 
@@ -8070,6 +8071,78 @@ async function importClientsFromExcel() {
     reader.readAsArrayBuffer(file);
 }
 
+function getTrackingConfigBranchScope() {
+    const active = (typeof getActiveBranchId === 'function') ? String(getActiveBranchId() || '').toLowerCase().trim() : 'all';
+    if (!active || active === 'all' || active === 'pusat') return 'pusat';
+    return (typeof normalizeAppBranchId === 'function') ? normalizeAppBranchId(active, 'pusat') : active;
+}
+window.getTrackingConfigBranchScope = getTrackingConfigBranchScope;
+
+function getTrackingConfigBranchLabel(branchKey) {
+    if (branchKey === 'cikokol') return 'Cikokol';
+    if (branchKey === 'pasar_minggu') return 'Pasar Minggu';
+    if (branchKey === 'pusat') return 'Pusat';
+    return String(branchKey || 'Pusat').replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function resolveBranchTrackingConfig(data, branchKey) {
+    const doc = data && typeof data === 'object' ? data : {};
+    if (doc.branches && typeof doc.branches === 'object' && doc.branches[branchKey] && typeof doc.branches[branchKey] === 'object') {
+        return doc.branches[branchKey];
+    }
+    if (branchKey === 'pusat') return doc;
+    return {};
+}
+window.resolveBranchTrackingConfig = resolveBranchTrackingConfig;
+
+function applyTrackingConfigToForm(data) {
+    window._lastTrackingConfigDoc = (data && typeof data === 'object') ? data : {};
+    const branchKey = getTrackingConfigBranchScope();
+    const branchLabel = getTrackingConfigBranchLabel(branchKey);
+    const branchData = resolveBranchTrackingConfig(window._lastTrackingConfigDoc, branchKey);
+
+    const cfgIntervalEl = document.getElementById('cfg-interval');
+    const cfgGeofenceEl = document.getElementById('cfg-geofence');
+
+    if (cfgIntervalEl) {
+        if (branchData.intervalMs) {
+            const mins = Math.round(branchData.intervalMs / (60 * 1000));
+            cfgIntervalEl.value = mins > 0 ? mins : 30;
+        } else {
+            cfgIntervalEl.value = 30;
+        }
+    }
+
+    if (cfgGeofenceEl) {
+        if (branchData.geofenceRadius || branchData.minDistance) {
+            const val = parseFloat(branchData.geofenceRadius || branchData.minDistance);
+            cfgGeofenceEl.value = val >= 200 ? val : 200;
+        } else {
+            cfgGeofenceEl.value = 200;
+        }
+    }
+
+    const viewSettings = document.getElementById('view-settings');
+    if (viewSettings) {
+        let badge = document.getElementById('cfg-branch-scope-badge');
+        if (!badge) {
+            const titleEl = viewSettings.querySelector('h6');
+            if (titleEl && titleEl.parentElement) {
+                badge = document.createElement('span');
+                badge.id = 'cfg-branch-scope-badge';
+                badge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle ms-2';
+                badge.style.fontSize = '0.68rem';
+                badge.style.fontWeight = '700';
+                titleEl.appendChild(badge);
+            }
+        }
+        if (badge) {
+            badge.textContent = `Cabang ${branchLabel}`;
+        }
+    }
+}
+window.applyTrackingConfigToForm = applyTrackingConfigToForm;
+
 function initTrackingConfigListener() {
     const activeDb = getDb();
     if (!activeDb) {
@@ -8078,27 +8151,7 @@ function initTrackingConfigListener() {
     }
 
     activeDb.collection('config').doc('tracking').onSnapshot(snap => {
-        const data = snap?.data() || {};
-        const cfgIntervalEl = document.getElementById('cfg-interval');
-        const cfgGeofenceEl = document.getElementById('cfg-geofence');
-
-        if (cfgIntervalEl) {
-            if (data.intervalMs) {
-                const mins = Math.round(data.intervalMs / (60 * 1000));
-                cfgIntervalEl.value = mins > 0 ? mins : 30;
-            } else {
-                cfgIntervalEl.value = 30;
-            }
-        }
-
-        if (cfgGeofenceEl) {
-            if (data.geofenceRadius) {
-                const val = parseFloat(data.geofenceRadius);
-                cfgGeofenceEl.value = val >= 200 ? val : 200;
-            } else {
-                cfgGeofenceEl.value = 200;
-            }
-        }
+        applyTrackingConfigToForm(snap?.data() || {});
     }, err => {
         console.warn("Config listener error:", err);
     });
@@ -8124,16 +8177,34 @@ async function updateConfig() {
     if (geofenceInput) geofenceInput.value = geofence;
 
     const intervalMs = mins * 60 * 1000;
+    const branchKey = getTrackingConfigBranchScope();
+    const branchLabel = getTrackingConfigBranchLabel(branchKey);
+    const updatedAt = firebase.firestore.Timestamp.now();
+    const branchPayload = {
+        intervalMs: intervalMs,
+        geofenceRadius: geofence,
+        minDistance: geofence,
+        updatedAt: updatedAt
+    };
 
     try {
-        await activeDb.collection('config').doc('tracking').set({
-            intervalMs: intervalMs,
-            geofenceRadius: geofence,
-            minDistance: geofence,
-            updatedAt: firebase.firestore.Timestamp.now()
-        }, { merge: true });
+        // Pusat also writes legacy top-level fields for backward compatibility;
+        // non-Pusat branches ONLY write under branches.<branchKey> so they never affect Pusat or other branches.
+        const writeDoc = (branchKey === 'pusat')
+            ? {
+                intervalMs: intervalMs,
+                geofenceRadius: geofence,
+                minDistance: geofence,
+                updatedAt: updatedAt,
+                branches: { pusat: branchPayload }
+            }
+            : {
+                branches: { [branchKey]: branchPayload }
+            };
 
-        showToast(`Konfigurasi tersimpan: ${mins} Menit / ${geofence} Meter.`);
+        await activeDb.collection('config').doc('tracking').set(writeDoc, { merge: true });
+
+        showToast(`Konfigurasi Cabang ${branchLabel} tersimpan: ${mins} Menit / ${geofence} Meter.`);
     } catch (e) {
         alert("Gagal menyimpan konfigurasi: " + e.message);
     }
@@ -9801,6 +9872,7 @@ function updatePageTitleHeader(viewId, el, explicitCategory) {
             category = 'Wellen Print';
         } else if (viewId === 'settings') {
             category = 'Settings';
+            if (typeof applyTrackingConfigToForm === 'function') applyTrackingConfigToForm(window._lastTrackingConfigDoc || {});
         }
     }
 
