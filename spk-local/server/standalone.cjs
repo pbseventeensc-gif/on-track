@@ -389,7 +389,7 @@ function decorateProductionShell(rawHtml, localToken, session = null) {
   );
   const authScript = `<script>window.WTRACK_AUTH_USER = ${authUserJson}; window.WTRACK_LOCKED_ROLE = ${lockedRoleJson};</script>\n`;
   const startupStyle =
-    '<style id="local-dashboard-startup">#login-screen{display:none!important}#main-wrapper{display:flex!important}</style>\n';
+    '<style id="local-dashboard-startup">#login-screen{display:none!important}#main-wrapper{display:flex!important}#local-sandbox-banner{display:none!important}</style>\n';
   html = html.replace(
     "<head>",
     `<head>\n${authScript}<script src="/local-sandbox-runtime.js" data-shared="true" data-persistent-sj="true" data-session-token="${localToken}"></script>\n${startupStyle}`,

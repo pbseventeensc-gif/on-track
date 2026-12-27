@@ -2040,8 +2040,8 @@ function App() {
         h(
           "div",
           { className: "side-bottom" },
-          badge("LOCALHOST", "ready"),
-          h("p", null, "Data tersimpan di komputer server"),
+          badge("PRODUCTION", "ready"),
+          h("p", null, "Data tersimpan di server produksi"),
           h("a", { href: "/" }, "← Dashboard Wtrack"),
           h(
             "p",
