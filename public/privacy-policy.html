@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kebijakan Privasi — KurirKita (Wellen Print)</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #ea580c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px 48px;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 28px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      color: var(--text);
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h2 {
+      margin-top: 28px;
+      margin-bottom: 10px;
+      font-size: 18px;
+      color: var(--accent);
+    }
+    p, li {
+      font-size: 15px;
+      color: #1e293b;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    li { margin-bottom: 6px; }
+    .box {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 12px;
+    }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kebijakan Privasi — KurirKita</h1>
+    <div class="meta">
+      Pengembang: Wellen Print &bull; Paket Aplikasi: <code>com.traffic_well_app_V1</code> &bull; Terakhir diperbarui: 4 Desember 2026
+    </div>
+
+    <p>
+      Kebijakan Privasi ini menjelaskan bagaimana aplikasi <strong>KurirKita</strong> mengumpulkan,
+      menggunakan, menyimpan, dan melindungi data pengguna saat aplikasi digunakan untuk operasional
+      pengiriman dan pelacakan armada Wellen Print.
+    </p>
+
+    <h2>1. Data yang Kami Kumpulkan</h2>
+    <ul>
+      <li><strong>Data Lokasi Presisi (GPS):</strong> Dikumpulkan saat kurir menjalankan tugas pengiriman dan layanan pelacakan aktif (ditandai dengan notifikasi aktif di bilah status) untuk menampilkan posisi kurir secara real-time kepada tim dispatch serta menghitung jarak tempuh perjalanan.</li>
+      <li><strong>Kamera &amp; Foto Bukti Pengiriman (POD):</strong> Digunakan saat kurir mengambil atau memilih foto bukti serah terima barang (Proof of Delivery) dan memindai kode QR/barcode surat jalan.</li>
+      <li><strong>Informasi Akun &amp; Identitas Kurir:</strong> Nama kurir, ID akun, cabang operasional, dan riwayat tugas pengiriman yang dikelola oleh admin operasional.</li>
+      <li><strong>Data Perangkat &amp; Status Baterai:</strong> Persentase baterai perangkat dan status koneksi jaringan untuk membantu pemantauan keandalan perangkat saat pengiriman berlangsung.</li>
+    </ul>
+
+    <h2>2. Tujuan Penggunaan Data</h2>
+    <ul>
+      <li>Menugaskan, memantau, dan menyelesaikan pengiriman surat jalan secara akurat.</li>
+      <li>Menyediakan bukti pengiriman foto (POD) kepada tim operasional dan pelanggan.</li>
+      <li>Menampilkan lokasi armada pengiriman secara real-time di dashboard operasional internal.</li>
+      <li>Mengirim notifikasi status tugas dan menjaga keandalan layanan aplikasi.</li>
+    </ul>
+
+    <h2>3. Layanan Pihak Ketiga &amp; Penyimpanan Data</h2>
+    <p>
+      Data dikirimkan melalui koneksi terenkripsi (HTTPS/TLS) dan diproses menggunakan infrastruktur
+      layanan berikut:
+    </p>
+    <ul>
+      <li><strong>Google Firebase (Authentication, Cloud Firestore, Realtime Database, Cloud Storage):</strong> untuk autentikasi, sinkronisasi tugas, lokasi pengiriman, dan penyimpanan bukti pengiriman.</li>
+      <li><strong>Vercel:</strong> untuk menyajikan antarmuka web aplikasi kurir.</li>
+    </ul>
+    <p>
+      Kami tidak menjual data pribadi pengguna kepada pihak ketiga mana pun dan tidak menggunakan data
+      untuk iklan pihak ketiga.
+    </p>
+
+    <h2>4. Izin Perangkat</h2>
+    <ul>
+      <li><strong>Lokasi (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, <code>FOREGROUND_SERVICE_LOCATION</code>):</strong> Untuk pelacakan rute pengiriman selama notifikasi pelacakan aktif.</li>
+      <li><strong>Kamera (<code>CAMERA</code>):</strong> Untuk mengambil foto bukti pengiriman (POD) dan pemindaian QR.</li>
+      <li><strong>Notifikasi (<code>POST_NOTIFICATIONS</code>):</strong> Untuk menampilkan indikator layanan pelacakan aktif dan informasi pengiriman.</li>
+    </ul>
+    <p>
+      Pengguna dapat mencabut izin kapan saja melalui menu <em>Pengaturan &gt; Aplikasi &gt; KurirKita &gt; Izin</em> di perangkat Android.
+    </p>
+
+    <h2>5. Retensi Data &amp; Penghapusan Akun</h2>
+    <div class="box">
+      <p style="margin: 0 0 8px;">
+        Akun KurirKita dikelola untuk kebutuhan operasional pengiriman. Jika Anda ingin mengajukan
+        penghapusan akun atau penghapusan data pribadi yang terkait dengan akun Anda, silakan hubungi
+        tim admin operasional Wellen Print melalui saluran berikut:
+      </p>
+      <ul style="margin: 0;">
+        <li>Email dukungan: <strong>hendra@bursaparts.id</strong></li>
+        <li>Sertakan subjek: <em>Permintaan Hapus Akun KurirKita</em> beserta nama lengkap dan ID/email kurir Anda.</li>
+      </ul>
+      <p style="margin: 8px 0 0;">
+        Permintaan penghapusan akun akan diproses maksimal dalam 7 hari kerja. Catatan surat jalan dan
+        bukti pengiriman tertentu dapat tetap disimpan untuk keperluan audit bisnis dan kepatuhan hukum.
+      </p>
+    </div>
+
+    <h2>6. Perubahan Kebijakan Privasi</h2>
+    <p>
+      Kami dapat memperbarui Kebijakan Privasi ini sewaktu-waktu. Versi terbaru akan selalu tersedia di
+      halaman ini beserta tanggal pembaruannya.
+    </p>
+
+    <footer>
+      &copy; 2026 Wellen Print — KurirKita. Seluruh hak cipta dilindungi.
+    </footer>
+  </main>
+</body>
+</html>
