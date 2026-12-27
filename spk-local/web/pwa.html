@@ -1,0 +1,977 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#cc6100" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Wellen QC" />
+    <meta name="spk-token" content="__SPK_TOKEN__" />
+    <link rel="manifest" href="/spk-local/manifest.json" />
+    <link rel="apple-touch-icon" href="/spk-local/vendor/wellen-print-logo.jpg" />
+    <title>Wellen QC &amp; Checker PWA</title>
+    <style>
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+        background: #f3f5f8;
+        color: #101828;
+        padding-bottom: 76px;
+      }
+      .top {
+        position: sticky; top: 0; z-index: 20;
+        background: #ffffff;
+        border-bottom: 1px solid #eaecf0;
+        padding: 10px 14px;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .brand img { height: 28px; width: auto; display: block; }
+      .brand-title { font-size: 14px; font-weight: 800; line-height: 1.1; }
+      .brand-sub { font-size: 11px; color: #667085; }
+      .live-pill {
+        font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+        background: #ecfdf3; color: #027a48; border: 1px solid #abefc6;
+      }
+      .live-pill.off { background: #fef3f2; color: #b42318; border-color: #fecdca; }
+      .wrap { max-width: 640px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
+      .card {
+        background: #ffffff; border: 1px solid #e4e7ec; border-radius: 12px;
+        padding: 12px; box-shadow: 0 1px 2px rgba(16,24,40,0.04);
+      }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .between { justify-content: space-between; }
+      .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #eaecf0; padding: 4px; border-radius: 10px; }
+      .tabs button {
+        border: none; border-radius: 8px; padding: 9px 10px; font-size: 13px; font-weight: 700;
+        background: transparent; color: #475467; cursor: pointer;
+      }
+      .tabs button.active { background: #ffffff; color: #cc6100; box-shadow: 0 1px 3px rgba(16,24,40,0.1); }
+      .pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+      .pill {
+        border: 1px solid #d0d5dd; background: #ffffff; color: #344054;
+        border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+      }
+      .pill.active { background: #cc6100; border-color: #cc6100; color: #ffffff; }
+      .btn {
+        border: 1px solid #d0d5dd; background: #ffffff; color: #344054;
+        border-radius: 8px; padding: 8px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      }
+      .btn.primary { background: #cc6100; border-color: #cc6100; color: #ffffff; }
+      .btn.green { background: #16a34a; border-color: #15803d; color: #ffffff; }
+      .btn.danger { background: #fef3f2; border-color: #fecdca; color: #b42318; }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      input[type="text"] {
+        width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 9px 11px;
+        font-size: 13px; outline: none;
+      }
+      input[type="text"]:focus { border-color: #cc6100; }
+      .spk-head {
+        display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+        cursor: pointer;
+      }
+      .spk-no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 800; color: #cc6100; }
+      .spk-cust { font-size: 13px; font-weight: 700; color: #101828; margin-top: 2px; }
+      .muted { font-size: 11.5px; color: #667085; }
+      .badge {
+        display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+        font-size: 11px; font-weight: 700; background: #f2f4f7; color: #344054;
+      }
+      .badge.done { background: #ecfdf3; color: #027a48; }
+      .badge.warn { background: #fffaeb; color: #b54708; }
+      .badge.err { background: #fef3f2; color: #b42318; }
+      .item-box {
+        margin-top: 10px; padding-top: 10px; border-top: 1px solid #eaecf0;
+        display: grid; gap: 8px;
+      }
+      .item-box.hl {
+        background: #ecfdf3; border: 1.5px solid #16a34a; border-radius: 10px; padding: 10px;
+      }
+      .item-title { font-size: 13px; font-weight: 700; color: #101828; line-height: 1.3; }
+      .item-sub { font-size: 12px; color: #475467; line-height: 1.3; }
+      .item-meta { display: flex; gap: 10px; align-items: baseline; }
+      .item-mesin { font-size: 13.5px; font-weight: 800; color: #101828; }
+      .item-qty { font-size: 15px; font-weight: 800; color: #cc6100; }
+      .thumb {
+        width: 72px; height: 54px; object-fit: cover; border-radius: 8px;
+        border: 1px solid #d0d5dd; background: #f8fafc; display: block;
+      }
+      .cam-box {
+        position: relative; border-radius: 10px; overflow: hidden; background: #111;
+        margin-top: 8px;
+      }
+      .cam-box video { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+      .toast {
+        position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 50;
+        max-width: 616px; margin: 0 auto;
+        background: #101828; color: #ffffff; padding: 11px 14px; border-radius: 10px;
+        font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 24px rgba(0,0,0,0.22);
+      }
+      .toast.err { background: #b42318; }
+      .login-overlay {
+        position: fixed; inset: 0; z-index: 40;
+        background: #f3f5f8;
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px;
+        overflow-y: auto;
+      }
+      .login-card {
+        width: 100%; max-width: 420px;
+        background: #ffffff; border: 1px solid #e4e7ec; border-radius: 14px;
+        padding: 18px; box-shadow: 0 12px 28px rgba(16,24,40,0.08);
+        display: grid; gap: 12px;
+      }
+      .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .preset-btn {
+        border: 1px solid #d0d5dd; background: #f8fafc; color: #101828;
+        border-radius: 10px; padding: 10px; text-align: left; cursor: pointer;
+      }
+      .preset-btn strong { display: block; font-size: 13px; color: #cc6100; }
+      .preset-btn span { font-size: 11px; color: #475467; }
+      .id-chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+        padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      }
+      select {
+        width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 9px 11px;
+        font-size: 13px; background: #ffffff; color: #101828;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="login-screen" class="login-overlay" style="display:none;">
+      <div class="login-card">
+        <div class="row between">
+          <img src="/spk-local/vendor/wellen-print-logo.jpg" alt="Wellen Print" style="height:32px;" />
+          <span class="badge warn">Login ID Divisi</span>
+        </div>
+        <div>
+          <strong style="font-size:15px;">Masuk dengan ID Divisi</strong>
+          <div class="muted" style="margin-top:2px;">ID mengunci akses &amp; scan QR khusus untuk divisi masing-masing.</div>
+        </div>
+        <div style="display:grid;gap:6px;border-bottom:1px solid #eaecf0;padding-bottom:10px;">
+          <div class="muted" style="font-weight:700;color:#9a3412;">Masuk by ID / Nama Operator (hanya SPK tugas saya):</div>
+          <div class="row">
+            <select id="login-operator-select" style="flex:1;">
+              <option value="">Memuat daftar operator…</option>
+            </select>
+            <button id="btn-login-op" class="btn primary" type="button">Masuk</button>
+          </div>
+        </div>
+        <div class="preset-grid" id="preset-grid">
+          <button type="button" class="preset-btn" data-preset="OP-A3|op|A3"><strong>OP-A3</strong><span>Operator · Khusus QR A3</span></button>
+          <button type="button" class="preset-btn" data-preset="OP-INDOOR|op|Indoor"><strong>OP-INDOOR</strong><span>Operator · Khusus QR Indoor</span></button>
+          <button type="button" class="preset-btn" data-preset="OP-OUTDOOR|op|Outdoor"><strong>OP-OUTDOOR</strong><span>Operator · Khusus QR Outdoor</span></button>
+          <button type="button" class="preset-btn" data-preset="QC-A3|qc|A3"><strong>QC-A3</strong><span>QC · Khusus QR A3</span></button>
+          <button type="button" class="preset-btn" data-preset="QC-INDOOR|qc|Indoor"><strong>QC-INDOOR</strong><span>QC · Khusus QR Indoor</span></button>
+          <button type="button" class="preset-btn" data-preset="QC-OUTDOOR|qc|Outdoor"><strong>QC-OUTDOOR</strong><span>QC · Khusus QR Outdoor</span></button>
+          <button type="button" class="preset-btn" data-preset="QC-ALL|qc|" style="grid-column:span 2;"><strong>QC-ALL</strong><span>QC Pusat · Semua divisi</span></button>
+          <button type="button" class="preset-btn" data-preset="Edi (Shift Pagi)|checker|" style="border-color:#067647;"><strong>Edi</strong><span>Checker · Shift Pagi</span></button>
+          <button type="button" class="preset-btn" data-preset="Guntar (Shift Pagi)|checker|" style="border-color:#067647;"><strong>Guntar</strong><span>Checker · Shift Pagi</span></button>
+          <button type="button" class="preset-btn" data-preset="Ade Kurniawan (Shift Malam)|checker|" style="border-color:#067647;"><strong>Ade Kurniawan</strong><span>Checker · Shift Malam</span></button>
+          <button type="button" class="preset-btn" data-preset="Panggih (Shift Malam)|checker|" style="border-color:#067647;"><strong>Panggih</strong><span>Checker · Shift Malam</span></button>
+        </div>
+        <form id="login-form" style="display:grid;gap:8px;border-top:1px solid #eaecf0;padding-top:10px;">
+          <div class="muted" style="font-weight:600;">Atau ketik ID manual:</div>
+          <input id="login-id" type="text" placeholder="Contoh: A3-01, INDOOR-02, OUTDOOR-01, QC-01, CHK-01" />
+          <div class="row">
+            <select id="login-role" style="flex:1;">
+              <option value="qc">Mode: QC Inspection</option>
+              <option value="checker">Mode: Checker / Outbound</option>
+              <option value="op">Mode: Operator</option>
+            </select>
+            <select id="login-div" style="flex:1;">
+              <option value="A3">Divisi: A3</option>
+              <option value="Indoor">Divisi: Indoor</option>
+              <option value="Outdoor">Divisi: Outdoor</option>
+              <option value="">Divisi: Semua</option>
+            </select>
+          </div>
+          <button class="btn primary" type="submit">Masuk</button>
+        </form>
+        <div style="border-top:1px solid #eaecf0;padding-top:10px;display:grid;gap:6px;">
+          <button id="btn-install-login" class="btn" type="button" style="width:100%;border-color:#cc6100;color:#cc6100;background:#fff7ed;">
+            Install Aplikasi ke HP (Layar Utama)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="install-guide-modal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(16,24,40,0.55);align-items:center;justify-content:center;padding:16px;">
+      <div style="background:#fff;border-radius:14px;max-width:380px;width:100%;padding:18px;box-shadow:0 16px 40px rgba(16,24,40,0.22);display:grid;gap:10px;">
+        <strong style="font-size:15px;color:#101828;">Cara Install Aplikasi Wellen di HP</strong>
+        <div style="font-size:13px;color:#344054;line-height:1.5;">
+          <div style="margin-bottom:8px;"><strong>Android (Chrome / Edge):</strong><br/>Ketuk ikon titik tiga (<strong>⋮</strong>) di pojok kanan atas → pilih <strong>Install app</strong> atau <strong>Tambahkan ke layar utama</strong>.</div>
+          <div><strong>iPhone / iPad (Safari):</strong><br/>Ketuk ikon <strong>Share</strong> (kotak dengan panah ke atas) → pilih <strong>Add to Home Screen</strong> → <strong>Add</strong>.</div>
+        </div>
+        <button id="btn-install-guide-close" class="btn primary" type="button" style="width:100%;">Mengerti</button>
+      </div>
+    </div>
+
+    <header class="top">
+      <div class="brand">
+        <img src="/spk-local/vendor/wellen-print-logo.jpg" alt="Wellen Print" />
+        <div>
+          <div class="brand-title">Wellen Mobile</div>
+          <div id="brand-sub" class="brand-sub">QC Inspection &amp; Checker</div>
+        </div>
+      </div>
+      <div class="row" style="gap:6px;">
+        <button id="btn-install" class="btn primary" type="button" style="padding:4px 9px;font-size:11px;">Install App</button>
+        <span id="id-chip" class="id-chip" style="display:none;"></span>
+        <button id="btn-logout" class="btn" type="button" style="padding:4px 8px;font-size:11px;display:none;">Ganti ID</button>
+        <div id="live-pill" class="live-pill">LIVE</div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="tabs">
+        <button id="tab-qc" class="active" type="button">QC Inspection</button>
+        <button id="tab-checker" type="button">Outbound / Checker</button>
+        <button id="tab-op" type="button">Operator</button>
+      </div>
+
+      <section class="card" id="scan-card">
+        <div class="row between" style="margin-bottom: 8px;">
+          <strong style="font-size: 13px;">Scan QR SPK / Item</strong>
+          <button id="btn-cam" class="btn primary" type="button">Kamera QR</button>
+        </div>
+        <form id="qr-form" class="row">
+          <input id="qr-input" type="text" placeholder="Scan QR / ketik SPK-1126-... atau SPK|INDOOR" autocomplete="off" />
+          <button class="btn" type="submit">Buka</button>
+        </form>
+        <div id="cam-wrap" class="cam-box" style="display:none;">
+          <video id="cam-video" playsinline muted></video>
+          <div style="padding:8px; display:flex; justify-content:space-between; align-items:center; background:#111; color:#fff; font-size:12px;">
+            <span>Arahkan kamera ke QR Code…</span>
+            <button id="btn-cam-stop" class="btn danger" type="button" style="padding:4px 10px; font-size:11.5px;">Tutup</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="op-div-bar" class="pills" style="display:none;">
+        <button class="pill active" data-div="">Semua Divisi</button>
+        <button class="pill" data-div="A3">A3</button>
+        <button class="pill" data-div="Indoor">Indoor</button>
+        <button class="pill" data-div="Outdoor">Outdoor</button>
+      </div>
+
+      <div id="list"></div>
+    </main>
+
+    <div id="toast" class="toast" style="display:none;"></div>
+
+    <script>
+      (function () {
+        "use strict";
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.register("/spk-local/sw.js", { scope: "/spk-local/" }).catch(() => {});
+        }
+        const isStandalone =
+          window.matchMedia?.("(display-mode: standalone)").matches ||
+          window.navigator.standalone === true;
+        function syncInstallButtons(show) {
+          const b1 = document.getElementById("btn-install");
+          const b2 = document.getElementById("btn-install-login");
+          if (b1) b1.style.display = show ? "inline-flex" : "none";
+          if (b2) b2.style.display = show ? "inline-flex" : "none";
+        }
+        syncInstallButtons(!isStandalone);
+        let deferredInstallPrompt = null;
+        window.addEventListener("beforeinstallprompt", (e) => {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          syncInstallButtons(true);
+        });
+        window.addEventListener("appinstalled", () => {
+          deferredInstallPrompt = null;
+          syncInstallButtons(false);
+        });
+        async function triggerPwaInstall() {
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            try { await deferredInstallPrompt.userChoice; } catch {}
+            deferredInstallPrompt = null;
+            return;
+          }
+          const modal = document.getElementById("install-guide-modal");
+          if (modal) modal.style.display = "flex";
+        }
+        document.getElementById("btn-install")?.addEventListener("click", triggerPwaInstall);
+        document.getElementById("btn-install-login")?.addEventListener("click", triggerPwaInstall);
+        document.getElementById("btn-install-guide-close")?.addEventListener("click", () => {
+          const modal = document.getElementById("install-guide-modal");
+          if (modal) modal.style.display = "none";
+        });
+        document.getElementById("install-guide-modal")?.addEventListener("click", (e) => {
+          if (e.target.id === "install-guide-modal") e.target.style.display = "none";
+        });
+        const token = document.querySelector('meta[name="spk-token"]')?.content || "";
+        const SESSION_KEY = "wellen.spk.pwa.session.v1";
+        let session = null;
+        try {
+          const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+          if (saved && saved.id) session = saved;
+        } catch {}
+        let state = null;
+        let mode = session?.role || "qc";
+        let opDiv = session?.division || "";
+        let openOrderId = "";
+        let highlightJobIds = [];
+        let busy = false;
+        let camStream = null;
+        let camTimer = null;
+
+        const $ = (id) => document.getElementById(id);
+        function applySessionUI() {
+          if (!session) {
+            $("login-screen").style.display = "flex";
+            $("id-chip").style.display = "none";
+            $("btn-logout").style.display = "none";
+            return;
+          }
+          $("login-screen").style.display = "none";
+          $("id-chip").style.display = "inline-flex";
+          $("id-chip").textContent = session.operatorId
+            ? `${session.operatorName || session.id}`
+            : `${session.id}${session.division ? " · " + session.division : " · Semua"}`;
+          $("btn-logout").style.display = "inline-flex";
+          $("brand-sub").textContent = session.operatorId
+            ? `Tugas Operator · ${session.id}`
+            : session.division
+              ? `Khusus QR Divisi ${session.division}`
+              : "Semua Divisi";
+          mode = session.role || "qc";
+          opDiv = session.division || "";
+          $("tab-qc").classList.toggle("active", mode === "qc");
+          $("tab-checker").classList.toggle("active", mode === "checker");
+          $("tab-op").classList.toggle("active", mode === "op");
+          $("op-div-bar").style.display = mode === "op" && !session.division ? "flex" : "none";
+          $("qr-input").placeholder = mode === "checker"
+            ? "Scan QR Outbound / ketik SPK-1126-…"
+            : session.division
+              ? `Scan QR khusus divisi ${session.division}…`
+              : "Scan QR / ketik SPK-1126-... atau SPK|INDOOR";
+        }
+        function setSession(next) {
+          session = next;
+          try {
+            if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+            else localStorage.removeItem(SESSION_KEY);
+          } catch {}
+          openOrderId = "";
+          highlightJobIds = [];
+          applySessionUI();
+          render();
+        }
+        const esc = (v) => String(v || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+        const fmt = (n) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 4 }).format(n || 0);
+        const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "short", timeStyle: "short" }) : "";
+
+        let toastTimer = null;
+        function showToast(msg, isErr = false) {
+          const el = $("toast");
+          el.textContent = msg;
+          el.className = "toast" + (isErr ? " err" : "");
+          el.style.display = "block";
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
+        }
+
+        function lineDivision(l, job) {
+          const m = job && state ? state.machines.find((x) => x.id === job.machineId) : null;
+          const raw = [m?.category, m?.division, m?.name, l?.machineRaw].filter(Boolean).join(" ").toLowerCase();
+          if (/\b(a3|digital|konica|fuji|xerox|ricoh|indigo|docu|offset|laser|print\s*a3)\b/.test(raw)) return "A3";
+          if (/\b(outdoor|allwin|flora|taimes|flexi|baliho|spanduk|solvent|ecosolvent)\b/.test(raw)) return "Outdoor";
+          if (/\b(indoor|sublime|sublim|swissq|uv|flatbed|latex|epson|roland|mimaki|mutoh|stiker|sticker|dtf)\b/.test(raw)) return "Indoor";
+          return String(l?.machineRaw || "").toUpperCase();
+        }
+
+        async function refresh(force = false) {
+          try {
+            const url = !force && state && typeof state.version === "number"
+              ? `/spk-local/api/state?version=${state.version}`
+              : "/spk-local/api/state";
+            const r = await fetch(url);
+            if (r.status === 401) {
+              location.href = "/login?next=" + encodeURIComponent("/spk-local/pwa.html");
+              return;
+            }
+            if (r.status === 204) {
+              $("live-pill").className = "live-pill";
+              $("live-pill").textContent = "LIVE";
+              return;
+            }
+            if (!r.ok) throw new Error("Server offline");
+            state = await r.json();
+            populateOperatorLogin();
+            $("live-pill").className = "live-pill";
+            $("live-pill").textContent = "LIVE";
+            render();
+          } catch {
+            $("live-pill").className = "live-pill off";
+            $("live-pill").textContent = "OFFLINE";
+          }
+        }
+
+        async function cmd(action, payload, msg) {
+          if (busy || !state) return false;
+          busy = true;
+          try {
+            const r = await fetch("/spk-local/api/command", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-SPK-Token": token },
+              body: JSON.stringify({ action, payload, version: state.version }),
+            });
+            if (r.status === 401) {
+              location.href = "/login?next=" + encodeURIComponent("/spk-local/pwa.html");
+              return false;
+            }
+            const data = await r.json();
+            if (!r.ok) {
+              if (r.status === 409) await refresh(true);
+              throw new Error(data.error || "Gagal menyimpan");
+            }
+            state = data;
+            if (msg) showToast(msg);
+            render();
+            return true;
+          } catch (e) {
+            showToast(e.message, true);
+            return false;
+          } finally {
+            busy = false;
+          }
+        }
+
+        function compressPhoto(file) {
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error("Gagal membaca foto"));
+            reader.onload = () => {
+              const img = new Image();
+              img.onerror = () => reject(new Error("File bukan gambar"));
+              img.onload = () => {
+                const maxDim = 1280;
+                let w = img.width, h = img.height;
+                if (w > maxDim || h > maxDim) {
+                  if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                  else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                }
+                const c = document.createElement("canvas");
+                c.width = w; c.height = h;
+                c.getContext("2d").drawImage(img, 0, 0, w, h);
+                const webp = c.toDataURL("image/webp", 0.78);
+                resolve(
+                  webp && webp.startsWith("data:image/webp")
+                    ? webp
+                    : c.toDataURL("image/jpeg", 0.78),
+                );
+              };
+              img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+          });
+        }
+
+        async function applyQr(rawInput) {
+          if (!state) return;
+          const raw = String(rawInput || "").trim();
+          if (!raw) return;
+          let spkParam = "", jobParam = "", divParam = "", lineNo = 0;
+          const qIdx = raw.indexOf("?");
+          if (qIdx >= 0) {
+            const p = new URLSearchParams(raw.slice(qIdx + 1));
+            spkParam = p.get("spk") || "";
+            jobParam = p.get("job") || "";
+            divParam = p.get("div") || "";
+            lineNo = Number(p.get("line") || 0);
+          } else if (/#spk=([^&\s]+)/i.test(raw)) {
+            spkParam = raw.match(/#spk=([^&\s]+)/i)[1];
+          } else if (raw.includes("|")) {
+            const [a, b] = raw.split("|").map((x) => x.trim());
+            spkParam = a || "";
+            if (/^\d+$/.test(b || "")) lineNo = Number(b);
+            else divParam = b || "";
+          } else {
+            spkParam = raw;
+          }
+
+          const findOrder = () => {
+            if (!state) return null;
+            if (jobParam) {
+              const j = (state.jobs || []).find((x) => x.id === jobParam);
+              if (j) {
+                const byJob = (state.orders || []).find((o) => o.id === j.orderId);
+                if (byJob) return byJob;
+              }
+            }
+            if (spkParam) {
+              const low = spkParam.trim().toLowerCase();
+              const norm = low.replace(/[^a-z0-9]/g, "");
+              return (state.orders || []).find((o) => {
+                const num = String(o.number || "").toLowerCase();
+                const inv = String(o.invoice || "").toLowerCase();
+                return (
+                  o.id === spkParam ||
+                  num === low ||
+                  num.includes(low) ||
+                  (norm.length >= 4 && num.replace(/[^a-z0-9]/g, "") === norm) ||
+                  (norm.length >= 4 && inv.replace(/[^a-z0-9]/g, "") === norm)
+                );
+              }) || null;
+            }
+            return null;
+          };
+
+          let found = findOrder();
+          if (!found) {
+            await refresh(true);
+            found = findOrder();
+          }
+          if (!found) {
+            showToast(`SPK "${raw}" tidak ditemukan di server lokal`, true);
+            return;
+          }
+          const lockedDiv = session?.division || "";
+          if (lockedDiv && divParam && divParam.toLowerCase() !== lockedDiv.toLowerCase()) {
+            showToast(`Ditolak! ID ${session.id} khusus divisi ${lockedDiv}. QR ini milik divisi ${divParam}.`, true);
+            return;
+          }
+          const oJobs = state.jobs.filter((j) => j.orderId === found.id && j.status !== "cancelled");
+          let targets = [];
+          if (jobParam) {
+            targets = oJobs.filter((j) => j.id === jobParam);
+            if (lockedDiv && targets.length) {
+              const l = found.lines.find((x) => x.id === targets[0].lineId);
+              const itemDiv = lineDivision(l, targets[0]);
+              if (itemDiv.toLowerCase() !== lockedDiv.toLowerCase()) {
+                showToast(`Ditolak! ID ${session.id} khusus divisi ${lockedDiv}. Item ini milik divisi ${itemDiv}.`, true);
+                return;
+              }
+            }
+          } else if (lineNo > 0 && found.lines[lineNo - 1]) {
+            const tl = found.lines[lineNo - 1];
+            targets = oJobs.filter((j) => j.lineId === tl.id);
+            if (lockedDiv && targets.length) {
+              const itemDiv = lineDivision(tl, targets[0]);
+              if (itemDiv.toLowerCase() !== lockedDiv.toLowerCase()) {
+                showToast(`Ditolak! ID ${session.id} khusus divisi ${lockedDiv}. Baris #${lineNo} milik divisi ${itemDiv}.`, true);
+                return;
+              }
+            }
+          } else if (divParam || lockedDiv) {
+            const want = (divParam || lockedDiv).toLowerCase();
+            targets = oJobs.filter((j) => {
+              const l = found.lines.find((x) => x.id === j.lineId);
+              return lineDivision(l, j).toLowerCase() === want || String(l?.machineRaw || "").toLowerCase().includes(want);
+            });
+            if (lockedDiv && !targets.length) {
+              showToast(`Ditolak! ${found.number} tidak memiliki item untuk divisi ${lockedDiv}.`, true);
+              return;
+            }
+          }
+          openOrderId = found.id;
+
+          const isOutboundQr = raw.includes("#checker") || /\|(outbound|checker)\b/i.test(raw);
+          if ((mode === "checker" || isOutboundQr) && !targets.length) {
+            targets = oJobs;
+          }
+          highlightJobIds = targets.map((j) => j.id);
+          if ((mode === "checker" || isOutboundQr) && targets.length) {
+            const pendingTargets = targets.filter((tj) => !tj.checker?.outboundAt);
+            if (pendingTargets.length) {
+              await cmd("checkerUpdate", {
+                jobIds: pendingTargets.map((tj) => tj.id),
+                outboundScan: true,
+                outboundVia: "qr",
+                status: "ready",
+                checkerName: session?.id || "Checker PWA",
+              }, `Outbound QR tercatat: ${found.number} (${pendingTargets.length} item)`);
+            } else {
+              showToast(`Sudah Outbound: ${found.number} (${targets.length} item)`);
+              render();
+            }
+          } else if (mode === "qc" && targets.length) {
+            for (const tj of targets) {
+              if (!tj.qc?.scannedAt) {
+                const l = found.lines.find((x) => x.id === tj.lineId);
+                await cmd("qcUpdate", {
+                  jobId: tj.id,
+                  scan: true,
+                  scannedDiv: (divParam || l?.machineRaw || lineDivision(l, tj) || "PRODUKSI").toUpperCase(),
+                  status: tj.qc?.photoDataUrl ? "passed" : "scanned",
+                }, `Scan QR masuk sistem: ${found.number} · ${l?.name || ""}`);
+              }
+            }
+          } else {
+            showToast(`Dibuka: ${found.number}`);
+            render();
+          }
+        }
+
+        function stopCamera() {
+          clearInterval(camTimer); camTimer = null;
+          if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+          $("cam-wrap").style.display = "none";
+        }
+
+        async function startCamera() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast("Kamera langsung butuh HTTPS. Gunakan kamera HP bawaan untuk scan QR atau ketik nomor SPK.", true);
+            return;
+          }
+          try {
+            camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+            const video = $("cam-video");
+            video.srcObject = camStream;
+            await video.play();
+            $("cam-wrap").style.display = "block";
+            if ("BarcodeDetector" in window) {
+              const detector = new BarcodeDetector({ formats: ["qr_code"] });
+              camTimer = setInterval(async () => {
+                try {
+                  const codes = await detector.detect(video);
+                  if (codes && codes.length && codes[0].rawValue) {
+                    const val = codes[0].rawValue;
+                    stopCamera();
+                    applyQr(val);
+                  }
+                } catch {}
+              }, 350);
+            } else {
+              showToast("Browser ini belum mendukung auto-detect QR di video. Scan pakai kamera bawaan HP atau ketik nomor SPK.", true);
+            }
+          } catch (e) {
+            showToast("Gagal membuka kamera: " + e.message, true);
+          }
+        }
+
+        function populateOperatorLogin() {
+          const sel = $("login-operator-select");
+          if (!sel || !state) return;
+          const prev = sel.value;
+          const ops = (state.operators || []).filter((op) => op.status !== "inactive");
+          sel.innerHTML =
+            `<option value="">Pilih ID / Nama Operator…</option>` +
+            ops.map((op) => `<option value="${esc(op.id)}">${esc(op.id)} · ${esc(op.name)}${op.branch ? " (" + esc(op.branch) + ")" : ""}</option>`).join("");
+          if (prev) sel.value = prev;
+        }
+
+        function render() {
+          if (!state || !session) return;
+          const activeDiv = session.division || (mode === "op" ? opDiv : "");
+          const opId = session.operatorId || "";
+          const orders = state.orders.filter((o) => {
+            const jobs = state.jobs.filter((j) => j.orderId === o.id && j.status !== "cancelled");
+            if (!jobs.length) return false;
+            if (opId) {
+              return jobs.some((j) => j.operatorId === opId);
+            }
+            if (mode === "op" && jobs.some((j) => j.status === "queue")) return false;
+            if (activeDiv) {
+              return o.lines.some((l) => jobs.some((j) => j.lineId === l.id && lineDivision(l, j) === activeDiv));
+            }
+            return true;
+          });
+
+          if (!orders.length) {
+            $("list").innerHTML = `<div class="card muted" style="text-align:center;padding:24px;">${opId ? `Belum ada SPK yang ditugaskan ke ${esc(session.operatorName || opId)}.` : `Belum ada SPK${activeDiv ? " untuk divisi " + esc(activeDiv) : ""}.`}</div>`;
+            return;
+          }
+
+          $("list").innerHTML = orders.map((o) => {
+            const jobs = state.jobs.filter(
+              (j) => j.orderId === o.id && j.status !== "cancelled" && (!opId || j.operatorId === opId),
+            );
+            const isOpen = openOrderId === o.id;
+            const visibleLines = opId
+              ? o.lines.filter((l) => jobs.some((j) => j.lineId === l.id))
+              : activeDiv
+                ? o.lines.filter((l) => jobs.some((j) => j.lineId === l.id && lineDivision(l, j) === activeDiv))
+                : o.lines;
+            const allDone = jobs.every((j) => j.status === "done");
+            const allQcPassed = jobs.every((j) => j.qc?.status === "passed" || (j.qc?.scannedAt && j.qc?.photoDataUrl));
+            const outboundDoneCount = jobs.filter((j) => Boolean(j.checker?.outboundAt)).length;
+            const allOutbound = jobs.length > 0 && outboundDoneCount === jobs.length;
+            const statusHtml = mode === "qc"
+              ? `<span class="badge ${allQcPassed ? "done" : "warn"}">${allQcPassed ? "Lolos QC" : "Menunggu QC"}</span>`
+              : mode === "checker"
+                ? `<span class="badge ${allOutbound ? "done" : "warn"}">${allOutbound ? "Done" : `Production (${outboundDoneCount}/${jobs.length})`}</span>`
+                : `<span class="badge ${allDone ? "done" : "warn"}">${allDone ? "Done" : "Proses Print"}</span>`;
+
+            const itemsHtml = isOpen ? visibleLines.flatMap((l) => {
+              const lJobs = jobs.filter((j) => j.lineId === l.id);
+              return lJobs.map((j) => {
+                const qc = j.qc || {};
+                const chk = j.checker || {};
+                const isScanned = Boolean(qc.scannedAt);
+                const hasPhoto = Boolean(qc.photoDataUrl);
+                const isQcPassed = qc.status === "passed" || (isScanned && hasPhoto);
+                const hasOutbound = Boolean(chk.outboundAt);
+                const divLabel = String(l.machineRaw || lineDivision(l, j) || "PRODUKSI").toUpperCase();
+                const parts = String(l.name || "").split(/\s*[_-]\s*/).map((s) => s.trim()).filter(Boolean);
+                const hl = highlightJobIds.includes(j.id) ? " hl" : "";
+                const descHtml = parts.map((p, idx) => `<div class="${idx === 0 ? "item-title" : "item-sub"}">${esc(p)}</div>`).join("");
+
+                if (mode === "checker") {
+                  return `
+                    <div class="item-box${hl}">
+                      <div>
+                        ${descHtml}
+                        <div class="muted">${esc([l.size, l.finishing].filter(Boolean).join(" · "))}</div>
+                      </div>
+                      <div class="item-meta">
+                        <span class="item-mesin">${esc(l.machineRaw || "—")}</span>
+                        <span class="item-qty">${fmt(j.qty)} ${esc(l.unit || "")}</span>
+                      </div>
+                      <div class="row between">
+                        <span class="badge ${isQcPassed ? "done" : "warn"}">${isQcPassed ? "✓ Lolos QC" : "Menunggu QC"}</span>
+                        <button type="button" class="btn ${hasOutbound ? "green" : "primary"}" data-checker-outbound="${j.id}">
+                          ${hasOutbound ? "✓ Outbound · QR" : "Scan Outbound"}
+                        </button>
+                      </div>
+                      ${hasOutbound ? `<div class="muted" style="color:#067647;font-weight:600;">Outbound: ${esc(fmtTime(chk.outboundAt))}${chk.outboundBy ? " · " + esc(chk.outboundBy) : ""}</div>` : `<div class="muted">Belum scan QR Outbound</div>`}
+                    </div>
+                  `;
+                }
+
+                if (mode === "qc") {
+                  return `
+                    <div class="item-box${hl}">
+                      <div>
+                        ${descHtml}
+                        <div class="muted">${esc([l.size, l.finishing].filter(Boolean).join(" · "))}</div>
+                      </div>
+                      <div class="item-meta">
+                        <span class="item-mesin">${esc(l.machineRaw || "—")}</span>
+                        <span class="item-qty">${fmt(j.qty)} ${esc(l.unit || "")}</span>
+                      </div>
+                      <div class="row between">
+                        <div class="row">
+                          <button type="button" class="btn ${isScanned ? "green" : "primary"}" data-qc-scan="${j.id}" data-div="${esc(divLabel)}">
+                            ${isScanned ? "✓ " + esc(divLabel) : "Scan " + esc(divLabel)}
+                          </button>
+                          ${isScanned ? `
+                            <label class="btn" style="cursor:pointer;">
+                              ${hasPhoto ? "Ganti Foto" : "Ambil Foto"}
+                              <input type="file" accept="image/*" capture="environment" style="display:none;" data-qc-photo="${j.id}" data-div="${esc(divLabel)}" data-name="${esc(l.name)}" />
+                            </label>
+                          ` : `<span class="muted">Scan QR dulu</span>`}
+                        </div>
+                        ${hasPhoto ? `<img class="thumb" src="${qc.photoDataUrl}" alt="QC" />` : ""}
+                      </div>
+                      ${isScanned ? `
+                        <div class="row between">
+                          <span class="muted">Scan: ${esc(fmtTime(qc.scannedAt))}${qc.photoAt ? " · Foto: " + esc(fmtTime(qc.photoAt)) : ""}</span>
+                          <div class="row">
+                            <button type="button" class="btn ${qc.status === "passed" ? "green" : ""}" style="padding:5px 9px;font-size:11.5px;" data-qc-status="${j.id}" data-val="passed">Lolos</button>
+                            <button type="button" class="btn ${qc.status === "returned" ? "danger" : ""}" style="padding:5px 9px;font-size:11.5px;" data-qc-status="${j.id}" data-val="returned">Retur</button>
+                          </div>
+                        </div>
+                      ` : ""}
+                    </div>
+                  `;
+                }
+
+                const isDone = j.status === "done";
+                return `
+                  <div class="item-box${hl}">
+                    <div>
+                      ${descHtml}
+                      <div class="muted">${esc([l.size, l.finishing].filter(Boolean).join(" · "))}</div>
+                    </div>
+                    <div class="row between">
+                      <div class="item-meta">
+                        <span class="item-mesin">${esc(l.machineRaw || "—")}</span>
+                        <span class="item-qty">${fmt(j.qty)} ${esc(l.unit || "")}</span>
+                      </div>
+                      <div class="row">
+                        <button type="button" class="btn ${!isDone ? "primary" : ""}" style="padding:6px 10px;font-size:12px;" data-op-done="${j.id}" data-val="0">Proses Print</button>
+                        <button type="button" class="btn ${isDone ? "green" : ""}" style="padding:6px 12px;font-size:12px;" data-op-done="${j.id}" data-val="1">Done</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              });
+            }).join("") : "";
+
+            return `
+              <article class="card">
+                <div class="spk-head" data-toggle-order="${o.id}">
+                  <div>
+                    <div class="spk-no">${isOpen ? "⌄ " : "› "}${esc(o.number)}</div>
+                    <div class="spk-cust">${esc(o.customer || "—")}</div>
+                    <div class="muted">${visibleLines.length} item · ${esc(o.designer || o.createdBy || "—")}${o.deadline ? " · " + esc(o.deadline) : ""}</div>
+                  </div>
+                  ${statusHtml}
+                </div>
+                ${itemsHtml}
+              </article>
+            `;
+          }).join("");
+        }
+
+        $("list").addEventListener("click", (e) => {
+          const toggleEl = e.target.closest("[data-toggle-order]");
+          if (toggleEl) {
+            const id = toggleEl.dataset.toggleOrder;
+            openOrderId = openOrderId === id ? "" : id;
+            render();
+            return;
+          }
+          const scanBtn = e.target.closest("[data-qc-scan]");
+          if (scanBtn) {
+            cmd("qcUpdate", { jobId: scanBtn.dataset.qcScan, scan: true, scannedDiv: scanBtn.dataset.div }, `Scan ${scanBtn.dataset.div} masuk sistem.`);
+            return;
+          }
+          const stBtn = e.target.closest("[data-qc-status]");
+          if (stBtn) {
+            cmd("qcUpdate", { jobId: stBtn.dataset.qcStatus, status: stBtn.dataset.val }, stBtn.dataset.val === "passed" ? "Ditandai Lolos QC." : "Ditandai Retur QC.");
+            return;
+          }
+          const chkBtn = e.target.closest("[data-checker-outbound]");
+          if (chkBtn) {
+            cmd("checkerUpdate", {
+              jobIds: [chkBtn.dataset.checkerOutbound],
+              outboundScan: true,
+              outboundVia: "qr",
+              status: "ready",
+              checkerName: session?.id || "Checker PWA",
+            }, "Outbound QR tercatat.");
+            return;
+          }
+          const opBtn = e.target.closest("[data-op-done]");
+          if (opBtn) {
+            const done = opBtn.dataset.val === "1";
+            cmd("toggleDivisionDone", { jobIds: [opBtn.dataset.opDone], done }, done ? "Item ditandai Done." : "Item diubah ke Proses Print.");
+          }
+        });
+
+        $("list").addEventListener("change", async (e) => {
+          const fileInput = e.target.closest("input[data-qc-photo]");
+          if (!fileInput || !fileInput.files?.[0]) return;
+          const f = fileInput.files[0];
+          fileInput.value = "";
+          try {
+            const dataUrl = await compressPhoto(f);
+            let photoRef = dataUrl;
+            const tok =
+              document.querySelector('meta[name="spk-token"]')?.content || "";
+            if (tok) {
+              const up = await fetch("/spk-local/api/qc-photos", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-SPK-Token": tok,
+                },
+                body: JSON.stringify({
+                  jobId: fileInput.dataset.qcPhoto,
+                  dataUrl,
+                }),
+              });
+              const upJson = await up.json().catch(() => ({}));
+              if (up.ok && upJson.url) photoRef = upJson.url;
+            }
+            await cmd("qcUpdate", {
+              jobId: fileInput.dataset.qcPhoto,
+              scan: true,
+              scannedDiv: fileInput.dataset.div,
+              photoDataUrl: photoRef,
+              status: "passed",
+            }, `Foto QC "${fileInput.dataset.name}" tersimpan.`);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+
+        $("btn-login-op").onclick = () => {
+          const opId = $("login-operator-select").value;
+          if (!opId) { showToast("Pilih ID / Nama Operator terlebih dahulu.", true); return; }
+          const op = (state?.operators || []).find((x) => x.id === opId);
+          setSession({
+            id: opId,
+            operatorId: opId,
+            operatorName: op?.name || opId,
+            role: "op",
+            division: "",
+          });
+          showToast(`Masuk sebagai ${op?.name || opId} — menampilkan khusus SPK tugas Anda.`);
+        };
+        $("preset-grid").addEventListener("click", (e) => {
+          const btn = e.target.closest("button[data-preset]");
+          if (!btn) return;
+          const [id, role, division] = btn.dataset.preset.split("|");
+          setSession({ id, role, division });
+          showToast(`Masuk sebagai ${id}${division ? " (Khusus QR " + division + ")" : " (Semua Divisi)"}`);
+        });
+        $("login-form").onsubmit = (e) => {
+          e.preventDefault();
+          const rawId = $("login-id").value.trim().toUpperCase();
+          if (!rawId) { showToast("Isi ID terlebih dahulu.", true); return; }
+          let divVal = $("login-div").value;
+          if (/A3/i.test(rawId) && !divVal) divVal = "A3";
+          else if (/INDOOR/i.test(rawId) && !divVal) divVal = "Indoor";
+          else if (/OUTDOOR/i.test(rawId) && !divVal) divVal = "Outdoor";
+          setSession({ id: rawId, role: $("login-role").value, division: divVal });
+          showToast(`Masuk sebagai ${rawId}${divVal ? " (Khusus QR " + divVal + ")" : ""}`);
+        };
+        $("btn-logout").onclick = () => {
+          stopCamera();
+          setSession(null);
+        };
+        $("tab-qc").onclick = () => {
+          mode = "qc";
+          $("tab-qc").classList.add("active");
+          $("tab-checker").classList.remove("active");
+          $("tab-op").classList.remove("active");
+          $("op-div-bar").style.display = "none";
+          render();
+        };
+        $("tab-checker").onclick = () => {
+          mode = "checker";
+          $("tab-checker").classList.add("active");
+          $("tab-qc").classList.remove("active");
+          $("tab-op").classList.remove("active");
+          $("op-div-bar").style.display = "none";
+          render();
+        };
+        $("tab-op").onclick = () => {
+          mode = "op";
+          $("tab-op").classList.add("active");
+          $("tab-qc").classList.remove("active");
+          $("tab-checker").classList.remove("active");
+          $("op-div-bar").style.display = session?.division ? "none" : "flex";
+          render();
+        };
+        $("op-div-bar").addEventListener("click", (e) => {
+          const b = e.target.closest("button[data-div]");
+          if (!b) return;
+          opDiv = b.dataset.div;
+          $("op-div-bar").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+          render();
+        });
+        $("qr-form").onsubmit = (e) => {
+          e.preventDefault();
+          const v = $("qr-input").value;
+          $("qr-input").value = "";
+          applyQr(v);
+        };
+        $("btn-cam").onclick = startCamera;
+        $("btn-cam-stop").onclick = stopCamera;
+
+        applySessionUI();
+        refresh(true).then(() => {
+          if (session && (location.hash.startsWith("#qc?") || location.hash.startsWith("#checker?") || location.hash.startsWith("#spk="))) {
+            applyQr(location.hash);
+          }
+        });
+        setInterval(() => { if (!document.hidden) refresh(false); }, 5000);
+      })();
+    </script>
+  </body>
+</html>

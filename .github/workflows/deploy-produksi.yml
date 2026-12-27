@@ -1,0 +1,77 @@
+name: Deploy produksi.wellen.id
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "spk-local/**"
+      - "sj-local/**"
+      - "js/sj_import_engine.js"
+      - "package.json"
+      - "deploy/produksi/**"
+      - ".github/workflows/deploy-produksi.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-produksi
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Verify Production Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run SPK & SJ production tests
+        run: >
+          node --test
+          tests/spk-qc-photo-sync.test.cjs
+          tests/spk-auto-import.test.cjs
+          tests/spk-standalone.test.cjs
+          tests/sj-auto-import.test.cjs
+
+  deploy:
+    name: Deploy to Google Cloud VM
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: produksi
+    steps:
+      - name: Configure SSH & Deploy
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_PORT: ${{ secrets.VM_PORT || '22' }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_APP_DIR: ${{ secrets.VM_APP_DIR || '/opt/wellen-produksi' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VM_HOST" ] || [ -z "$VM_USER" ] || [ -z "$VM_SSH_KEY" ]; then
+            echo "Secrets VM_HOST, VM_USER, dan VM_SSH_KEY wajib diisi di GitHub repository."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$VM_PORT" -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          ssh -i ~/.ssh/id_deploy -p "$VM_PORT" "$VM_USER@$VM_HOST" "bash -s" <<EOF
+            set -euo pipefail
+            cd "$VM_APP_DIR"
+            git fetch origin main
+            git reset --hard origin/main
+            sudo systemctl restart wellen-produksi
+            sleep 2
+            curl -fsS http://127.0.0.1:3100/healthz
+            echo ""
+            echo "Deploy produksi.wellen.id selesai!"
+          EOF
