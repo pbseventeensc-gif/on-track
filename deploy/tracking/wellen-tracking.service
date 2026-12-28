@@ -1,0 +1,22 @@
+[Unit]
+Description=Wtrack Dashboard Kurir Server (tracking.wellen.id)
+After=network.target
+
+[Service]
+Type=simple
+User=wellen
+Group=wellen
+WorkingDirectory=/opt/wellen-tracking
+EnvironmentFile=/etc/wellen-tracking/tracking.env
+ExecStart=/usr/bin/node /opt/wellen-tracking/deploy/tracking/server.cjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=wellen-tracking
+
+[Install]
+WantedBy=multi-user.target

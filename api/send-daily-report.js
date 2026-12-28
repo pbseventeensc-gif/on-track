@@ -38,7 +38,7 @@ export default async function handler(req, res) {
                         </div>
                         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 20px; white-space: pre-wrap; font-family: monospace; font-size: 0.85rem; line-height: 1.5;">${reportText}</div>
                         <div style="text-align: center; font-size: 0.75rem; color: #94a3b8; border-top: 1px solid #f1f5f9; padding-top: 12px;">
-                            Laporan ini dihasilkan secara otomatis oleh sistem Wtrack. Buka dashboard untuk live GPS & foto PoD lengkap: <a href="https://wtrack.wellenprint.com" style="color: #3b82f6; text-decoration: none;">wtrack.wellenprint.com</a>
+                            Laporan ini dihasilkan secara otomatis oleh sistem Wtrack. Buka dashboard untuk live GPS & foto PoD lengkap: <a href="${process.env.DASHBOARD_URL || 'https://tracking.wellen.id'}" style="color: #3b82f6; text-decoration: none;">${(process.env.DASHBOARD_URL || 'https://tracking.wellen.id').replace(/^https?:\/\//, '')}</a>
                         </div>
                     </div>
                 `;

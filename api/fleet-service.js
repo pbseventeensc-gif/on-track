@@ -7,7 +7,7 @@ const config = require('../config/fleet-service.json');
 module.exports = async function handler(req, res) {
     // The packaged Android fallback has a file:// origin; all data still requires a verified ID token.
     const origin = req.headers.origin;
-    if (origin === 'null' || origin === 'https://on-track-indol.vercel.app') {
+    if (origin === 'null' || origin === 'https://on-track-indol.vercel.app' || origin === 'https://tracking.wellen.id') {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
