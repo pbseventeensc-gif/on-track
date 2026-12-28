@@ -562,7 +562,7 @@
             });
 
             if (updated || !raw) {
-                saveStoredFleet(fleet);
+                saveStoredFleet(fleet, { skipCloud: true });
             }
             return fleet;
         } catch (e) {
@@ -571,9 +571,81 @@
         }
     }
 
-    function saveStoredFleet(list) {
+    let fleetCloudUnsub = null;
+    let fleetCloudBranch = null;
+
+    function getFleetCloudDoc(branch) {
+        const db = typeof window.getDb === 'function' ? window.getDb() : null;
+        if (!db || window.WTRACK_LOCAL_SANDBOX) return null;
+        const targetBranch = branch || getActiveFleetBranch();
+        return { db, ref: db.collection('configuration').doc(`fleet_inventory_${targetBranch}`), branch: targetBranch };
+    }
+
+    function pushFleetToCloud(list, branch) {
+        try {
+            const ctx = getFleetCloudDoc(branch);
+            if (!ctx || !canAccessFleetModule()) return;
+            ctx.ref.set({
+                vehicles: JSON.parse(JSON.stringify(list)),
+                branch: ctx.branch,
+                updatedAt: new Date().toISOString(),
+                updatedBy: getCurrentFleetEmail() || ''
+            }, { merge: true }).catch(err => {
+                console.warn('[FLEET_CLOUD] Sync write failed:', err && err.message ? err.message : err);
+            });
+        } catch (e) {
+            console.warn('[FLEET_CLOUD] Sync write error:', e && e.message ? e.message : e);
+        }
+    }
+
+    function startFleetCloudSync() {
+        if (window.WTRACK_LOCAL_SANDBOX || !canAccessFleetModule()) return;
+        const ctx = getFleetCloudDoc();
+        if (!ctx) return;
+        if (fleetCloudUnsub && fleetCloudBranch === ctx.branch) return;
+        if (fleetCloudUnsub) {
+            try { fleetCloudUnsub(); } catch (_) {}
+            fleetCloudUnsub = null;
+        }
+        fleetCloudBranch = ctx.branch;
+        fleetCloudUnsub = ctx.ref.onSnapshot(snap => {
+            if (!snap.exists) {
+                // Seed Firestore once from current localStorage (or defaults) without clobbering concurrent writes.
+                ctx.db.runTransaction(async tx => {
+                    const current = await tx.get(ctx.ref);
+                    if (current.exists) return;
+                    const initialList = getStoredFleet();
+                    tx.set(ctx.ref, {
+                        vehicles: JSON.parse(JSON.stringify(initialList)),
+                        branch: ctx.branch,
+                        updatedAt: new Date().toISOString(),
+                        updatedBy: getCurrentFleetEmail() || 'seed'
+                    });
+                }).catch(err => console.warn('[FLEET_CLOUD] Seed skipped:', err && err.message ? err.message : err));
+                return;
+            }
+            if (snap.metadata && snap.metadata.hasPendingWrites) return;
+            const data = snap.data();
+            if (!data || !Array.isArray(data.vehicles)) return;
+            localStorage.setItem(getFleetStorageKey(), JSON.stringify(data.vehicles));
+            const view = document.getElementById('view-fleet-inventory');
+            if (view && view.classList.contains('active')) {
+                renderFleetInventoryView();
+            }
+            if (typeof window.updateDynamicAlerts === 'function') {
+                window.updateDynamicAlerts();
+            }
+        }, err => {
+            console.warn('[FLEET_CLOUD] Listener error:', err && err.message ? err.message : err);
+        });
+    }
+
+    function saveStoredFleet(list, options = {}) {
         assertSuperAdmin();
         localStorage.setItem(getFleetStorageKey(), JSON.stringify(list));
+        if (!options.skipCloud) {
+            pushFleetToCloud(list, getActiveFleetBranch());
+        }
     }
 
     function formatPrettyDate(dateStr) {
@@ -663,6 +735,7 @@
         if (!canAccessFleetModule()) return [];
         const refNow = nowOverride ? new Date(nowOverride) : new Date();
         const todayStr = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, '0')}-${String(refNow.getDate()).padStart(2, '0')}`;
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const alerts = [];
 
@@ -784,6 +857,7 @@
 
     function sendCentralAlertWhatsApp() {
         const centralPhone = getCentralPhone();
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         
         const needAttention = [];
@@ -891,6 +965,7 @@
             return;
         }
 
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const filterType = document.getElementById('fleet-filter-type')?.value || 'all';
         const filterStatus = document.getElementById('fleet-filter-status')?.value || 'all';
@@ -1211,6 +1286,7 @@
 
     function openEditFleetModal(id) {
         assertSuperAdmin();
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === id);
         if (!v) return alert('Data kendaraan tidak ditemukan.');
@@ -1293,6 +1369,7 @@
             return alert('Harap isi Nopol, Jatuh Tempo Pajak, dan Tanggal Servis!');
         }
 
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const barcodeUrl = barcodeCode ? `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(barcodeCode)}` : null;
 
@@ -1355,6 +1432,7 @@
 
     function deleteFleetVehicle(id) {
         assertSuperAdmin();
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === id);
         if (!v) return;
@@ -1373,6 +1451,7 @@
     // Quick Update Phone Modal
     function openQuickPhoneModal(vehicleId) {
         assertSuperAdmin();
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === vehicleId);
         if (!v) return;
@@ -1391,6 +1470,7 @@
         const id = document.getElementById('quick-phone-vehicle-id').value;
         const phone = document.getElementById('quick-phone-input').value.trim();
 
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === id);
         if (v) {
@@ -1427,6 +1507,7 @@
             return alert('Library ExcelJS belum termuat. Silakan periksa koneksi atau refresh browser.');
         }
 
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         if (!fleet || fleet.length === 0) {
             return alert('Tidak ada data inventaris armada untuk diekspor.');
@@ -1686,6 +1767,7 @@
     let currentEditingServiceRecordId = null;
 
     function openServiceHistoryModal(id, initialStep = 1, prefillUpcoming = false) {
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === id);
         if (!v) return;
@@ -2192,7 +2274,8 @@
 
         // Prefill upcoming items if requested
         if (prefillUpcoming && currentServiceVehicleId) {
-            const fleet = getStoredFleet();
+            startFleetCloudSync();
+        const fleet = getStoredFleet();
             const v = fleet.find(item => item.id === currentServiceVehicleId);
             if (v && v.service_details) {
                 const itemsArea = document.getElementById('add-srv-items');
@@ -2282,6 +2365,7 @@
             return alert('Harap isi Tanggal Pengerjaan Servis dan Item Part yang Diganti!');
         }
 
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === vId);
         if (!v) return;
@@ -2323,6 +2407,7 @@
 
         showFleetToast(`Riwayat servis ${v.plate_number} berhasil disimpan!`);
         renderFleetInventoryView();
+        if (typeof window.updateDynamicAlerts === 'function') window.updateDynamicAlerts();
         openServiceHistoryModal(v.id, 1);
     }
 
@@ -2330,6 +2415,7 @@
         assertSuperAdmin();
         if (!confirm('Apakah Anda yakin ingin menghapus catatan riwayat servis ini?')) return;
 
+        startFleetCloudSync();
         const fleet = getStoredFleet();
         const v = fleet.find(item => item.id === vehicleId);
         if (!v || !Array.isArray(v.service_history)) return;
@@ -2339,6 +2425,7 @@
 
         showFleetToast('Catatan riwayat servis telah dihapus.');
         renderFleetInventoryView();
+        if (typeof window.updateDynamicAlerts === 'function') window.updateDynamicAlerts();
         openServiceHistoryModal(v.id, 1);
     }
 
@@ -2385,6 +2472,16 @@
     document.addEventListener('DOMContentLoaded', function() {
         if (document.getElementById('view-fleet-inventory')) {
             renderFleetInventoryView();
+        }
+        if (typeof window.getAuth === 'function') {
+            const auth = window.getAuth();
+            if (auth && typeof auth.onAuthStateChanged === 'function') {
+                auth.onAuthStateChanged(user => {
+                    if (user && canAccessFleetModule()) {
+                        startFleetCloudSync();
+                    }
+                });
+            }
         }
     });
 
