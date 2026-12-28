@@ -6976,6 +6976,11 @@ select {
   border-top: 1px solid #eaecf0;
   background: #fcfcfd;
 }
+.panel:has(> .spk-q-pager) > .table-wrap {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
+}
 
 .spk-grp-detail-wrap th,
 .panel table thead th {
