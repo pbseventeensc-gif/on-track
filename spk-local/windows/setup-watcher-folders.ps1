@@ -27,21 +27,41 @@ if (Test-Path -LiteralPath $ConfigPath) {
     }
 }
 
-# 2. Ambil API key otomatis dari data\agent-key.txt (atau config lama)
-$ApiKey = ""
-if (Test-Path -LiteralPath $KeyFile) {
-    $ApiKey = (Get-Content -LiteralPath $KeyFile -Raw -Encoding UTF8).Trim()
-}
-if (-not $ApiKey -and $Existing -and $Existing.apiKey) {
-    $ApiKey = ([string]$Existing.apiKey).Trim()
-}
-if (-not $ApiKey) {
-    Write-Host "[ERROR] data\agent-key.txt belum ada." -ForegroundColor Red
-    Write-Host "Jalankan START-PRODUKSI.bat terlebih dahulu agar API key dibuat otomatis." -ForegroundColor Yellow
-    exit 1
+# 2. Pertahankan serverUrl & apiKey dari config.json yang sudah ada (default cloud produksi)
+$DefaultServerUrl = if ($Existing -and $Existing.serverUrl -and ([string]$Existing.serverUrl).Trim()) {
+    ([string]$Existing.serverUrl).Trim().TrimEnd('/')
+} else {
+    "https://produksi.wellen.id"
 }
 
-$ServerUrl = "http://127.0.0.1:3100"
+$DefaultApiKey = ""
+if ($Existing -and $Existing.apiKey -and ([string]$Existing.apiKey).Trim()) {
+    $DefaultApiKey = ([string]$Existing.apiKey).Trim()
+} elseif (Test-Path -LiteralPath $KeyFile) {
+    $DefaultApiKey = (Get-Content -LiteralPath $KeyFile -Raw -Encoding UTF8).Trim()
+}
+
+Write-Host "--- Server Tujuan & API Key ---" -ForegroundColor Green
+$srvIn = Read-Host "Server URL (Enter = $DefaultServerUrl)"
+$ServerUrl = if ([string]::IsNullOrWhiteSpace($srvIn)) { $DefaultServerUrl } else { $srvIn.Trim().TrimEnd('/') }
+
+$keyHint = if ($DefaultApiKey) {
+    $kLen = $DefaultApiKey.Length
+    if ($kLen -gt 10) {
+        $DefaultApiKey.Substring(0, 6) + "..." + $DefaultApiKey.Substring($kLen - 4)
+    } else {
+        "(tersimpan)"
+    }
+} else {
+    "(belum diisi)"
+}
+$keyIn = Read-Host "API Key (Enter = pakai $keyHint)"
+$ApiKey = if ([string]::IsNullOrWhiteSpace($keyIn)) { $DefaultApiKey } else { $keyIn.Trim() }
+
+if (-not $ApiKey) {
+    Write-Host "[ERROR] API key belum diisi dan data\agent-key.txt tidak ditemukan." -ForegroundColor Red
+    exit 1
+}
 
 $DefaultSpk = "\\192.168.1.21\NashWellenDM\Data_Spk\SPK DM"
 $DefaultSj = "\\192.168.1.21\NashWellenDM\DATA SURAT JALAN"
