@@ -160,7 +160,7 @@
     frame.setAttribute("aria-label", "Production Plan");
     frame.allowFullscreen = true;
     frame.style.cssText =
-      "display:block;width:100%;border:0;min-height:850px;background:#f8fafc;";
+      "display:block;width:100%;border:0;height:100dvh;min-height:600px;background:#f8fafc;";
     frame.addEventListener("load", () => {
       try {
         const lang =

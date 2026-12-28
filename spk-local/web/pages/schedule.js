@@ -2545,6 +2545,7 @@ function ProductionTimeline({ ctx }) {
                   );
                   return [summaryRow, detailRow];
                 }),
+            { paginate: false },
           ),
           spkGroups.length > 0 &&
             h(
