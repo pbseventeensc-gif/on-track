@@ -491,8 +491,13 @@ private fun checkLocationAndExecute(
     }
     val res = FloatArray(1)
     Location.distanceBetween(loc.latitude, loc.longitude, targetLat, targetLng, res)
-    if (loc.hasAccuracy() && loc.accuracy > 150f && res[0] > radius) {
-        Toast.makeText(context, "Sinyal GPS terlalu lemah (±%.0f m). Pindah ke area terbuka lalu coba lagi.".format(loc.accuracy), Toast.LENGTH_LONG).show()
+    if (loc.hasAccuracy() && loc.accuracy > 150f) {
+        val maxAllowedWithUncertainty = radius + minOf(loc.accuracy, 2500f)
+        if (res[0] <= maxAllowedWithUncertainty) {
+            onValid()
+        } else {
+            Toast.makeText(context, "Lokasi terlalu jauh dari titik tujuan (±%.0f m, GPS ±%.0f m). Aktifkan Lokasi Akurat (Precise) di pengaturan HP lalu coba lagi.".format(res[0], loc.accuracy), Toast.LENGTH_LONG).show()
+        }
         return
     }
     val tolerance = if (loc.hasAccuracy()) minOf(30f, maxOf(0f, loc.accuracy)) else 0f

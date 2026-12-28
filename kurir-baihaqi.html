@@ -3505,26 +3505,128 @@
         return Number.isFinite(r) && r > 0 ? r : 200;
     }
 
+    function recordGoodCourierFix(pos) {
+        if (!pos || !pos.coords) return;
+        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 9999;
+        if (acc <= 150) {
+            gpsConfig.lastGoodFix = {
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                accuracy: acc,
+                timestamp: Date.now()
+            };
+        }
+    }
+
     function getFreshCourierPosition() {
         return new Promise((resolve, reject) => {
             if (!navigator.geolocation) {
                 reject(new Error('Perangkat tidak mendukung GPS.'));
                 return;
             }
-            navigator.geolocation.getCurrentPosition(
+            if (typeof navigator.geolocation.watchPosition !== 'function') {
+                navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                        recordGoodCourierFix(pos);
+                        resolve(pos);
+                    },
+                    err => {
+                        const msg = err && err.code === 1
+                            ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
+                            : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
+                        reject(new Error(msg));
+                    },
+                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+                );
+                return;
+            }
+
+            let bestPos = null;
+            let bestAcc = Infinity;
+            let settled = false;
+            let watchId = null;
+            let timer = null;
+
+            const cleanup = () => {
+                if (timer) { clearTimeout(timer); timer = null; }
+                if (watchId !== null) {
+                    try { navigator.geolocation.clearWatch(watchId); } catch (_) {}
+                    watchId = null;
+                }
+            };
+
+            const finish = (pos) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                recordGoodCourierFix(pos);
+                resolve(pos);
+            };
+
+            const fail = (err) => {
+                if (settled) return;
+                if (bestPos) {
+                    finish(bestPos);
+                    return;
+                }
+                settled = true;
+                cleanup();
+                const msg = err && err.code === 1
+                    ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
+                    : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
+                reject(new Error(msg));
+            };
+
+            timer = setTimeout(() => {
+                if (bestPos) finish(bestPos);
+            }, 3500);
+
+            watchId = navigator.geolocation.watchPosition(
                 pos => {
-                    gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-                    resolve(pos);
+                    const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 9999;
+                    recordGoodCourierFix(pos);
+                    if (acc < bestAcc) {
+                        bestAcc = acc;
+                        bestPos = pos;
+                    }
+                    if (acc <= 100) {
+                        finish(pos);
+                    }
                 },
-                err => {
-                    const msg = err && err.code === 1
-                        ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
-                        : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
-                    reject(new Error(msg));
-                },
-                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+                err => fail(err),
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
             );
         });
+    }
+
+    async function getRecentAccurateCourierFallback(maxAgeMs = 10 * 60 * 1000) {
+        const now = Date.now();
+        if (gpsConfig.lastGoodFix && (now - gpsConfig.lastGoodFix.timestamp) <= maxAgeMs && gpsConfig.lastGoodFix.accuracy <= 150) {
+            return gpsConfig.lastGoodFix;
+        }
+        try {
+            const uid = (typeof currentCourier !== 'undefined' && currentCourier)
+                ? (currentCourier.authUid || currentCourier.uid || currentCourier.id || '')
+                : '';
+            if (uid && typeof firebase !== 'undefined' && typeof firebase.database === 'function') {
+                const appRef = (typeof courierFirebaseApp !== 'undefined' && courierFirebaseApp) ? courierFirebaseApp : undefined;
+                const snap = await Promise.race([
+                    firebase.database(appRef).ref('courier_live_location/' + uid).once('value'),
+                    new Promise(resolve => setTimeout(() => resolve(null), 2500))
+                ]);
+                const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+                if (val && Number.isFinite(Number(val.lat)) && Number.isFinite(Number(val.lng))) {
+                    const ts = Number(val.lastUpdated || 0);
+                    const acc = Number(val.accuracy || 0);
+                    if (ts > 0 && (now - ts) <= maxAgeMs && acc > 0 && acc <= 150) {
+                        return { lat: Number(val.lat), lng: Number(val.lng), accuracy: acc, timestamp: ts };
+                    }
+                }
+            }
+        } catch (_) {}
+        return null;
     }
 
     async function validateCourierPhotoRadius(shipmentId) {
@@ -3542,14 +3644,34 @@
         } catch (err) {
             return { ok: false, error: err.message || 'Aktifkan GPS HP terlebih dahulu sebelum mengambil foto.' };
         }
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
+        let lat = pos.coords.latitude;
+        let lng = pos.coords.longitude;
+        let acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
+        if (acc > 150) {
+            const fallbackFix = await getRecentAccurateCourierFallback();
+            if (fallbackFix) {
+                lat = fallbackFix.lat;
+                lng = fallbackFix.lng;
+                acc = fallbackFix.accuracy;
+            }
+        }
         const dist = calcHaversineMeters(lat, lng, tLat, tLng);
-        if (acc > 150 && dist > radius) {
+        if (acc > 150) {
+            const maxAllowedWithUncertainty = radius + Math.min(acc, 2500);
+            if (dist <= maxAllowedWithUncertainty) {
+                return {
+                    ok: true,
+                    lat,
+                    lng,
+                    accuracy: Math.round(acc),
+                    distanceMeters: Math.round(dist),
+                    radiusMeters: Math.round(radius),
+                    weakGpsFallback: true
+                };
+            }
             return {
                 ok: false,
-                error: `Sinyal GPS terlalu lemah (±${Math.round(acc)} m). Pindah ke area terbuka lalu coba lagi.`,
+                error: `Lokasi terlalu jauh dari titik tujuan (±${Math.round(dist)} m, sinyal GPS ±${Math.round(acc)} m). Aktifkan Lokasi Akurat (Precise) di pengaturan HP lalu coba lagi.`,
                 distanceMeters: Math.round(dist),
                 radiusMeters: Math.round(radius),
                 accuracy: Math.round(acc)
