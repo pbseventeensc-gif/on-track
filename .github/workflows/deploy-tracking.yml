@@ -75,10 +75,9 @@ jobs:
 
           ssh -i ~/.ssh/id_deploy -p "$VM_PORT" "$VM_USER@$VM_HOST" "bash -s" <<EOF
             set -euo pipefail
-            cd "$VM_APP_DIR"
-            git fetch origin main
-            git reset --hard origin/main
-            npm ci --omit=dev || npm install --omit=dev
+            sudo -u wellen git -C "$VM_APP_DIR" fetch origin main
+            sudo -u wellen git -C "$VM_APP_DIR" reset --hard origin/main
+            sudo -u wellen npm --prefix "$VM_APP_DIR" ci --omit=dev || sudo -u wellen npm --prefix "$VM_APP_DIR" install --omit=dev
             sudo systemctl restart wellen-tracking
             sleep 2
             curl -fsS http://127.0.0.1:3200/healthz
