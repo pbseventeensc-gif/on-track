@@ -1983,6 +1983,7 @@
         { canonicalId: 'agung', loginEmail: "agungdriver10@gmail.com", displayName: 'Agung', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', avatar: 'assets/couriers/Agung.jpeg', tokens: ['agung', 'agungdriver10', 'rllei'] },
         { canonicalId: 'husen', loginEmail: "husensuka3@gmail.com", displayName: 'Husen', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', avatar: 'assets/couriers/Husen.jpeg', tokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
         { canonicalId: 'yusuf', loginEmail: "yusufcacing3@gmail.com", displayName: 'Yusuf', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', avatar: 'https://ui-avatars.com/api/?name=Yusuf&background=2563EB&color=fff', tokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
+        { canonicalId: 'heri', loginEmail: "herialviano832@gmail.com", displayName: 'Heri', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'BbPxNtrIVzfoPkguXYMYWmuOz8g2', avatar: 'https://ui-avatars.com/api/?name=Heri&background=2563EB&color=fff', tokens: ['heri', 'herialviano832', 'herialviano', 'bbpxn', 'bbpxntrivzfopkguxymywmuoz8g2'] },
 
         // Kurir Barang Cabang Cikokol (3 Personil)
         { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', avatar: 'https://ui-avatars.com/api/?name=Faturahman&background=FF471D&color=fff', tokens: ['faturahman', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
@@ -2054,7 +2055,13 @@
         for (const m of MASTER_COURIERS_LIST) {
             if (m.tokens && m.tokens.some(tok => {
                 const tLow = tok.toLowerCase();
-                return searchStr.includes(tLow) || tLow.includes(cleanInput) || tLow.includes(emailPrefix);
+                if (tLow.length <= 4) {
+                    const escaped = tLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    return new RegExp('(?:^|[^a-z0-9])' + escaped + '(?:$|[^a-z0-9]|motor|driver|@)', 'i').test(searchStr);
+                }
+                return searchStr.includes(tLow)
+                    || (cleanInput.length >= 3 && tLow.includes(cleanInput))
+                    || (emailPrefix.length >= 3 && tLow.includes(emailPrefix));
             })) {
                 return {
                     id: m.defaultUid,
@@ -2710,18 +2717,48 @@
     }
 
     let gpsConfigSyncedFromServer = false;
+    let lastAdminTrackingConfigData = null;
+
+    function normalizeCourierBranchKey(raw) {
+        const compact = String(raw || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        if (!compact || compact === 'pusat' || compact === 'all') return 'pusat';
+        if (compact === 'cikokol') return 'cikokol';
+        if (compact === 'pasarminggu' || compact === 'pasming') return 'pasar_minggu';
+        return String(raw || '').toLowerCase().trim().replace(/\s+/g, '_');
+    }
+
+    function resolveTrackingConfigRadiusForBranch(data, branchId) {
+        const key = normalizeCourierBranchKey(branchId);
+        const doc = data && typeof data === 'object' ? data : {};
+        const branchCfg = (doc.branches && typeof doc.branches === 'object' && doc.branches[key] && typeof doc.branches[key] === 'object')
+            ? doc.branches[key]
+            : null;
+        if (branchCfg) {
+            const br = parseFloat(branchCfg.geofenceRadius || branchCfg.radius || branchCfg.minDistance);
+            if (br && !isNaN(br) && br > 0) return br;
+        }
+        if (key === 'pusat') {
+            const r = parseFloat(doc.geofenceRadius || doc.radius || doc.minDistance);
+            if (r && !isNaN(r) && r > 0) return r;
+        }
+        return 200;
+    }
+
+    function applyAdminTrackingConfigForCurrentCourier() {
+        if (!lastAdminTrackingConfigData) return;
+        const r = resolveTrackingConfigRadiusForBranch(lastAdminTrackingConfigData, typeof currentCourier !== 'undefined' ? currentCourier?.branchId : '');
+        gpsConfig.radius = r;
+        gpsConfigSyncedFromServer = true;
+        updateGpsUi();
+    }
+
     function initAdminTrackingConfigListener() {
         if (!firestoreDb) return;
         try {
             firestoreDb.collection('config').doc('tracking').onSnapshot(doc => {
                 if (doc.exists) {
-                    const data = doc.data();
-                    const r = parseFloat(data.geofenceRadius || data.radius || data.minDistance);
-                    if (r && !isNaN(r) && r > 0) {
-                        gpsConfig.radius = r;
-                        gpsConfigSyncedFromServer = true;
-                        updateGpsUi();
-                    }
+                    lastAdminTrackingConfigData = doc.data() || {};
+                    applyAdminTrackingConfigForCurrentCourier();
                 }
             }, err => {});
         } catch(e) {
@@ -3291,6 +3328,7 @@
             }
             if (uData.branchId) {
                 currentCourier.branchId = uData.branchId;
+                applyAdminTrackingConfigForCurrentCourier();
             }
             const rawCourierType = uData.courierType || uData['courier Type'] || uData.courier_type;
             if (rawCourierType) {
@@ -3492,17 +3530,26 @@
             try {
                 const snap = await firestoreDb.collection('config').doc('tracking').get();
                 if (snap.exists) {
-                    const data = snap.data() || {};
-                    const r = parseFloat(data.geofenceRadius || data.radius || data.minDistance);
-                    if (r && !isNaN(r) && r > 0) {
-                        gpsConfig.radius = r;
-                        gpsConfigSyncedFromServer = true;
-                    }
+                    lastAdminTrackingConfigData = snap.data() || {};
+                    applyAdminTrackingConfigForCurrentCourier();
                 }
             } catch (e) {}
         }
         const r = parseFloat(gpsConfig.radius);
         return Number.isFinite(r) && r > 0 ? r : 200;
+    }
+
+    function recordGoodCourierFix(pos) {
+        if (!pos || !pos.coords) return;
+        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 9999;
+        if (acc <= 150) {
+            gpsConfig.lastGoodFix = {
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                accuracy: acc,
+                timestamp: Date.now()
+            };
+        }
     }
 
     function getFreshCourierPosition() {
@@ -3511,20 +3558,109 @@
                 reject(new Error('Perangkat tidak mendukung GPS.'));
                 return;
             }
-            navigator.geolocation.getCurrentPosition(
+            if (typeof navigator.geolocation.watchPosition !== 'function') {
+                navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                        recordGoodCourierFix(pos);
+                        resolve(pos);
+                    },
+                    err => {
+                        const msg = err && err.code === 1
+                            ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
+                            : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
+                        reject(new Error(msg));
+                    },
+                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+                );
+                return;
+            }
+
+            let bestPos = null;
+            let bestAcc = Infinity;
+            let settled = false;
+            let watchId = null;
+            let timer = null;
+
+            const cleanup = () => {
+                if (timer) { clearTimeout(timer); timer = null; }
+                if (watchId !== null) {
+                    try { navigator.geolocation.clearWatch(watchId); } catch (_) {}
+                    watchId = null;
+                }
+            };
+
+            const finish = (pos) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                recordGoodCourierFix(pos);
+                resolve(pos);
+            };
+
+            const fail = (err) => {
+                if (settled) return;
+                if (bestPos) {
+                    finish(bestPos);
+                    return;
+                }
+                settled = true;
+                cleanup();
+                const msg = err && err.code === 1
+                    ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
+                    : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
+                reject(new Error(msg));
+            };
+
+            timer = setTimeout(() => {
+                if (bestPos) finish(bestPos);
+            }, 3500);
+
+            watchId = navigator.geolocation.watchPosition(
                 pos => {
-                    gpsConfig.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-                    resolve(pos);
+                    const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 9999;
+                    recordGoodCourierFix(pos);
+                    if (acc < bestAcc) {
+                        bestAcc = acc;
+                        bestPos = pos;
+                    }
+                    if (acc <= 100) {
+                        finish(pos);
+                    }
                 },
-                err => {
-                    const msg = err && err.code === 1
-                        ? 'Izin lokasi GPS ditolak. Aktifkan izin lokasi di pengaturan HP/browser.'
-                        : 'GPS belum terdeteksi. Pastikan GPS HP aktif dan sinyal stabil.';
-                    reject(new Error(msg));
-                },
-                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+                err => fail(err),
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
             );
         });
+    }
+
+    async function getRecentAccurateCourierFallback(maxAgeMs = 10 * 60 * 1000) {
+        const now = Date.now();
+        if (gpsConfig.lastGoodFix && (now - gpsConfig.lastGoodFix.timestamp) <= maxAgeMs && gpsConfig.lastGoodFix.accuracy <= 150) {
+            return gpsConfig.lastGoodFix;
+        }
+        try {
+            const uid = (typeof currentCourier !== 'undefined' && currentCourier)
+                ? (currentCourier.authUid || currentCourier.uid || currentCourier.id || '')
+                : '';
+            if (uid && typeof firebase !== 'undefined' && typeof firebase.database === 'function') {
+                const appRef = (typeof courierFirebaseApp !== 'undefined' && courierFirebaseApp) ? courierFirebaseApp : undefined;
+                const snap = await Promise.race([
+                    firebase.database(appRef).ref('courier_live_location/' + uid).once('value'),
+                    new Promise(resolve => setTimeout(() => resolve(null), 2500))
+                ]);
+                const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+                if (val && Number.isFinite(Number(val.lat)) && Number.isFinite(Number(val.lng))) {
+                    const ts = Number(val.lastUpdated || 0);
+                    const acc = Number(val.accuracy || 0);
+                    if (ts > 0 && (now - ts) <= maxAgeMs && acc > 0 && acc <= 150) {
+                        return { lat: Number(val.lat), lng: Number(val.lng), accuracy: acc, timestamp: ts };
+                    }
+                }
+            }
+        } catch (_) {}
+        return null;
     }
 
     async function validateCourierPhotoRadius(shipmentId) {
@@ -3542,14 +3678,34 @@
         } catch (err) {
             return { ok: false, error: err.message || 'Aktifkan GPS HP terlebih dahulu sebelum mengambil foto.' };
         }
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
+        let lat = pos.coords.latitude;
+        let lng = pos.coords.longitude;
+        let acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
+        if (acc > 150) {
+            const fallbackFix = await getRecentAccurateCourierFallback();
+            if (fallbackFix) {
+                lat = fallbackFix.lat;
+                lng = fallbackFix.lng;
+                acc = fallbackFix.accuracy;
+            }
+        }
         const dist = calcHaversineMeters(lat, lng, tLat, tLng);
-        if (acc > 150 && dist > radius) {
+        if (acc > 150) {
+            const maxAllowedWithUncertainty = radius + Math.min(acc, 2500);
+            if (dist <= maxAllowedWithUncertainty) {
+                return {
+                    ok: true,
+                    lat,
+                    lng,
+                    accuracy: Math.round(acc),
+                    distanceMeters: Math.round(dist),
+                    radiusMeters: Math.round(radius),
+                    weakGpsFallback: true
+                };
+            }
             return {
                 ok: false,
-                error: `Sinyal GPS terlalu lemah (±${Math.round(acc)} m). Pindah ke area terbuka lalu coba lagi.`,
+                error: `Lokasi terlalu jauh dari titik tujuan (±${Math.round(dist)} m, sinyal GPS ±${Math.round(acc)} m). Aktifkan Lokasi Akurat (Precise) di pengaturan HP lalu coba lagi.`,
                 distanceMeters: Math.round(dist),
                 radiusMeters: Math.round(radius),
                 accuracy: Math.round(acc)
@@ -6015,7 +6171,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="d7e5eba13f63411d"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="3aff8ca590bba96c"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

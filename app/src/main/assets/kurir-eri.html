@@ -1983,6 +1983,7 @@
         { canonicalId: 'agung', loginEmail: "agungdriver10@gmail.com", displayName: 'Agung', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', avatar: 'assets/couriers/Agung.jpeg', tokens: ['agung', 'agungdriver10', 'rllei'] },
         { canonicalId: 'husen', loginEmail: "husensuka3@gmail.com", displayName: 'Husen', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', avatar: 'assets/couriers/Husen.jpeg', tokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
         { canonicalId: 'yusuf', loginEmail: "yusufcacing3@gmail.com", displayName: 'Yusuf', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', avatar: 'https://ui-avatars.com/api/?name=Yusuf&background=2563EB&color=fff', tokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
+        { canonicalId: 'heri', loginEmail: "herialviano832@gmail.com", displayName: 'Heri', role: 'Driver Mobil', vehicleType: 'mobil', defaultUid: 'BbPxNtrIVzfoPkguXYMYWmuOz8g2', avatar: 'https://ui-avatars.com/api/?name=Heri&background=2563EB&color=fff', tokens: ['heri', 'herialviano832', 'herialviano', 'bbpxn', 'bbpxntrivzfopkguxymywmuoz8g2'] },
 
         // Kurir Barang Cabang Cikokol (3 Personil)
         { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', avatar: 'https://ui-avatars.com/api/?name=Faturahman&background=FF471D&color=fff', tokens: ['faturahman', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
@@ -2054,7 +2055,13 @@
         for (const m of MASTER_COURIERS_LIST) {
             if (m.tokens && m.tokens.some(tok => {
                 const tLow = tok.toLowerCase();
-                return searchStr.includes(tLow) || tLow.includes(cleanInput) || tLow.includes(emailPrefix);
+                if (tLow.length <= 4) {
+                    const escaped = tLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    return new RegExp('(?:^|[^a-z0-9])' + escaped + '(?:$|[^a-z0-9]|motor|driver|@)', 'i').test(searchStr);
+                }
+                return searchStr.includes(tLow)
+                    || (cleanInput.length >= 3 && tLow.includes(cleanInput))
+                    || (emailPrefix.length >= 3 && tLow.includes(emailPrefix));
             })) {
                 return {
                     id: m.defaultUid,
@@ -2710,18 +2717,48 @@
     }
 
     let gpsConfigSyncedFromServer = false;
+    let lastAdminTrackingConfigData = null;
+
+    function normalizeCourierBranchKey(raw) {
+        const compact = String(raw || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        if (!compact || compact === 'pusat' || compact === 'all') return 'pusat';
+        if (compact === 'cikokol') return 'cikokol';
+        if (compact === 'pasarminggu' || compact === 'pasming') return 'pasar_minggu';
+        return String(raw || '').toLowerCase().trim().replace(/\s+/g, '_');
+    }
+
+    function resolveTrackingConfigRadiusForBranch(data, branchId) {
+        const key = normalizeCourierBranchKey(branchId);
+        const doc = data && typeof data === 'object' ? data : {};
+        const branchCfg = (doc.branches && typeof doc.branches === 'object' && doc.branches[key] && typeof doc.branches[key] === 'object')
+            ? doc.branches[key]
+            : null;
+        if (branchCfg) {
+            const br = parseFloat(branchCfg.geofenceRadius || branchCfg.radius || branchCfg.minDistance);
+            if (br && !isNaN(br) && br > 0) return br;
+        }
+        if (key === 'pusat') {
+            const r = parseFloat(doc.geofenceRadius || doc.radius || doc.minDistance);
+            if (r && !isNaN(r) && r > 0) return r;
+        }
+        return 200;
+    }
+
+    function applyAdminTrackingConfigForCurrentCourier() {
+        if (!lastAdminTrackingConfigData) return;
+        const r = resolveTrackingConfigRadiusForBranch(lastAdminTrackingConfigData, typeof currentCourier !== 'undefined' ? currentCourier?.branchId : '');
+        gpsConfig.radius = r;
+        gpsConfigSyncedFromServer = true;
+        updateGpsUi();
+    }
+
     function initAdminTrackingConfigListener() {
         if (!firestoreDb) return;
         try {
             firestoreDb.collection('config').doc('tracking').onSnapshot(doc => {
                 if (doc.exists) {
-                    const data = doc.data();
-                    const r = parseFloat(data.geofenceRadius || data.radius || data.minDistance);
-                    if (r && !isNaN(r) && r > 0) {
-                        gpsConfig.radius = r;
-                        gpsConfigSyncedFromServer = true;
-                        updateGpsUi();
-                    }
+                    lastAdminTrackingConfigData = doc.data() || {};
+                    applyAdminTrackingConfigForCurrentCourier();
                 }
             }, err => {});
         } catch(e) {
@@ -3291,6 +3328,7 @@
             }
             if (uData.branchId) {
                 currentCourier.branchId = uData.branchId;
+                applyAdminTrackingConfigForCurrentCourier();
             }
             const rawCourierType = uData.courierType || uData['courier Type'] || uData.courier_type;
             if (rawCourierType) {
@@ -3492,12 +3530,8 @@
             try {
                 const snap = await firestoreDb.collection('config').doc('tracking').get();
                 if (snap.exists) {
-                    const data = snap.data() || {};
-                    const r = parseFloat(data.geofenceRadius || data.radius || data.minDistance);
-                    if (r && !isNaN(r) && r > 0) {
-                        gpsConfig.radius = r;
-                        gpsConfigSyncedFromServer = true;
-                    }
+                    lastAdminTrackingConfigData = snap.data() || {};
+                    applyAdminTrackingConfigForCurrentCourier();
                 }
             } catch (e) {}
         }
@@ -6137,7 +6171,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="d7e5eba13f63411d"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="3aff8ca590bba96c"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

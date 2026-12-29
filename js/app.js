@@ -326,6 +326,7 @@ const MASTER_COURIERS = [
     { canonicalId: 'agung', displayName: 'Agung', role: 'driver', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', matchTokens: ['agung', 'agungdriver10', 'rllei'] },
     { canonicalId: 'husen', displayName: 'Husen', role: 'driver', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', matchTokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
     { canonicalId: 'yusuf', displayName: 'Yusuf', role: 'driver', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', matchTokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
+    { canonicalId: 'heri', displayName: 'Heri', role: 'driver', vehicleType: 'mobil', defaultUid: 'BbPxNtrIVzfoPkguXYMYWmuOz8g2', matchTokens: ['heri', 'herialviano832', 'herialviano', 'bbpxn', 'bbpxntrivzfopkguxymywmuoz8g2'] },
 
     // Kurir Barang Cabang Cikokol (3 Personil)
     { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'kurir', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', matchTokens: ['faturahman', 'vmyfp', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },

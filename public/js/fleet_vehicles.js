@@ -269,7 +269,8 @@
         { id: 'iwan', name: 'Iwan', role: 'driver', vehicleType: 'mobil' },
         { id: 'husen', name: 'Husen', role: 'driver', vehicleType: 'mobil' },
         { id: 'firdaus', name: 'Firdaus', role: 'driver', vehicleType: 'mobil' },
-        { id: 'yusuf', name: 'Yusuf', role: 'driver', vehicleType: 'mobil' }
+        { id: 'yusuf', name: 'Yusuf', role: 'driver', vehicleType: 'mobil' },
+        { id: 'heri', name: 'Heri', role: 'driver', vehicleType: 'mobil' }
     ];
 
     function isRemovedFleetDriver(id, name = '') {

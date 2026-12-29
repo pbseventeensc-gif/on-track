@@ -158,4 +158,18 @@ for (const file of ['kurir.html', 'public/kurir.html', 'app/src/main/assets/kuri
         assert.equal(s.logins[1].profile.authUid, 'l6fLsN7ijQdq5m2tcUs2xpmMFv63');
         assert.equal(s.logins[1].profile.canonicalId, 'beto');
     });
+
+    test(`${file}: herialviano832 resolves strictly to Heri and never collides with Eri`, () => {
+        const s = setup();
+        const heri = s.c.resolveCourierProfile('herialviano832@gmail.com', 'BbPxNtrIVzfoPkguXYMYWmuOz8g2');
+        assert.equal(heri.canonicalId, 'heri');
+        assert.equal(heri.uid, 'BbPxNtrIVzfoPkguXYMYWmuOz8g2');
+        assert.equal(heri.name, 'Heri');
+        assert.equal(heri.role, 'Driver Mobil');
+        assert.equal(heri.vehicleType, 'mobil');
+
+        const other = s.c.resolveCourierProfile('sherina99@gmail.com', 'unknown-uid-999');
+        assert.notEqual(other.canonicalId, 'eri');
+        assert.notEqual(other.uid, 'CkRWbGxehCfVOi4iMWvnm66W9NM2');
+    });
 }
