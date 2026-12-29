@@ -35,7 +35,11 @@
   function fitWall() {
     if (!frame || !view || view.style.display === "none") return;
     const banner = document.getElementById("local-sandbox-banner");
-    const bottom = banner ? banner.getBoundingClientRect().top : window.innerHeight;
+    const bannerRect = banner ? banner.getBoundingClientRect() : null;
+    const bottom =
+      bannerRect && bannerRect.height > 0 && bannerRect.top > 0
+        ? bannerRect.top
+        : window.innerHeight;
     const top = frame.getBoundingClientRect().top;
     const h = Math.max(520, Math.floor(bottom - top - 8));
     frame.style.height = h + "px";
