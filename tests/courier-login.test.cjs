@@ -164,7 +164,7 @@ for (const file of ['kurir.html', 'public/kurir.html', 'app/src/main/assets/kuri
         const heri = s.c.resolveCourierProfile('herialviano832@gmail.com', 'BbPxNtrIVzfoPkguXYMYWmuOz8g2');
         assert.equal(heri.canonicalId, 'heri');
         assert.equal(heri.uid, 'BbPxNtrIVzfoPkguXYMYWmuOz8g2');
-        assert.equal(heri.name, 'Heri');
+        assert.equal(heri.name, 'Heri Alviano');
         assert.equal(heri.role, 'Driver Mobil');
         assert.equal(heri.vehicleType, 'mobil');
 

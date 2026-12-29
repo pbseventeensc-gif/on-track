@@ -326,7 +326,7 @@ const MASTER_COURIERS = [
     { canonicalId: 'agung', displayName: 'Agung', role: 'driver', vehicleType: 'mobil', defaultUid: 'RLLeIifIbmVj1HHKALY40n1lKRr1', matchTokens: ['agung', 'agungdriver10', 'rllei'] },
     { canonicalId: 'husen', displayName: 'Husen', role: 'driver', vehicleType: 'mobil', defaultUid: 'juHUuOWS4FOVpHxE59t4xf0ld1z1', matchTokens: ['husen', 'husensuka3', 'husensuka', 'juhu'] },
     { canonicalId: 'yusuf', displayName: 'Yusuf', role: 'driver', vehicleType: 'mobil', defaultUid: 'Dqvjz8QL0nf6rnUMaJlgP88xrVT2', matchTokens: ['yusuf', 'dqvjz', 'dqvjz8ql0nf6rnumajlgp88xrvt2'] },
-    { canonicalId: 'heri', displayName: 'Heri', role: 'driver', vehicleType: 'mobil', defaultUid: 'BbPxNtrIVzfoPkguXYMYWmuOz8g2', matchTokens: ['heri', 'herialviano832', 'herialviano', 'bbpxn', 'bbpxntrivzfopkguxymywmuoz8g2'] },
+    { canonicalId: 'heri', displayName: 'Heri Alviano', role: 'driver', vehicleType: 'mobil', defaultUid: 'BbPxNtrIVzfoPkguXYMYWmuOz8g2', matchTokens: ['heri', 'heri alviano', 'herialviano', 'herialviano832', 'bbpxn', 'bbpxntrivzfopkguxymywmuoz8g2'] },
 
     // Kurir Barang Cabang Cikokol (3 Personil)
     { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'kurir', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', matchTokens: ['faturahman', 'vmyfp', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
@@ -621,6 +621,7 @@ const COURIER_PHOTO_MAP = {
     'alan': '/assets/couriers/Alan.jpeg',
     'yakub': '/assets/couriers/Yakub.jpeg',
     'iwan': 'https://ui-avatars.com/api/?name=Iwan&background=65A30D&color=fff&bold=true',
+    'heri': 'https://ui-avatars.com/api/?name=Heri+Alviano&background=2563EB&color=fff&bold=true',
 };
 
 function isEvenPlate(plate) {
@@ -644,7 +645,14 @@ function getCourierPhoto(cId, cName) {
 
     const str = `${cId || ''} ${cName || ''}`.toLowerCase();
     for (const k in COURIER_PHOTO_MAP) {
-        if (str.includes(k)) return COURIER_PHOTO_MAP[k];
+        if (k.length <= 4) {
+            const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (new RegExp('(?:^|[^a-z0-9])' + escaped + '(?:$|[^a-z0-9]|motor|driver|@)', 'i').test(str)) {
+                return COURIER_PHOTO_MAP[k];
+            }
+        } else if (str.includes(k)) {
+            return COURIER_PHOTO_MAP[k];
+        }
     }
     const label = norm.displayName || cName || cId || 'K';
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(label)}&background=0f172a&color=fff&bold=true`;
