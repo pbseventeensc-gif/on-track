@@ -460,9 +460,10 @@ function syncDynamicFirebaseCouriers(snap) {
 
         const nextRole = isDriver ? 'driver' : 'kurir';
         const nextVehicle = isDriver ? 'mobil' : 'motor';
+        const fallbackBranch = (existing && existing.branchId) ? existing.branchId : 'pusat';
         const nextBranchId = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeBranchId === 'function')
-            ? window.PasarMingguScope.normalizeBranchId(u.branchId, 'pusat')
-            : (String(u.branchId || 'pusat').toLowerCase().trim() || 'pusat');
+            ? window.PasarMingguScope.normalizeBranchId(u.branchId, fallbackBranch)
+            : (String(u.branchId || fallbackBranch).toLowerCase().trim() || fallbackBranch);
         const nextCourierType = (window.PasarMingguScope && typeof window.PasarMingguScope.normalizeCourierType === 'function')
             ? window.PasarMingguScope.normalizeCourierType(u)
             : ((roleRaw.includes('faktur') || String(u.courierType || '').toLowerCase().includes('faktur')) ? 'tukar_faktur' : 'barang');
@@ -1483,13 +1484,30 @@ function isCourierOnline(id) {
     const data = currentOnlineCouriers[id];
     if (!data || typeof data.lat === 'undefined' || typeof data.lng === 'undefined') return false;
 
+    const raw = data.lastUpdated ?? data.timestamp ?? data.updatedAt ?? data.lastUpdate;
     let lastMs = 0;
-    if (data.lastUpdated && data.lastUpdated.seconds) {
-        lastMs = data.lastUpdated.seconds * 1000;
-    } else if (typeof data.lastUpdated === 'number') {
-        lastMs = data.lastUpdated;
-    } else if (typeof data.lastUpdated === 'string') {
-        lastMs = new Date(data.lastUpdated).getTime();
+    if (typeof raw === 'number') {
+        if (Number.isFinite(raw) && raw > 0) {
+            lastMs = raw < 1e12 ? raw * 1000 : raw;
+        }
+    } else if (raw && typeof raw === 'object') {
+        const secs = Number(raw.seconds ?? raw._seconds);
+        if (Number.isFinite(secs) && secs > 0) {
+            const nanos = Number(raw.nanoseconds ?? raw._nanoseconds ?? 0);
+            lastMs = secs * 1000 + (Number.isFinite(nanos) ? Math.floor(nanos / 1e6) : 0);
+        } else if (typeof raw.toMillis === 'function') {
+            const ms = Number(raw.toMillis());
+            if (Number.isFinite(ms) && ms > 0) lastMs = ms;
+        }
+    } else if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (/^\d+$/.test(trimmed)) {
+            const num = Number(trimmed);
+            if (Number.isFinite(num) && num > 0) lastMs = num < 1e12 ? num * 1000 : num;
+        } else if (trimmed) {
+            const parsed = new Date(trimmed).getTime();
+            if (Number.isFinite(parsed) && parsed > 0) lastMs = parsed;
+        }
     }
 
     if (!lastMs) return true;
@@ -3044,6 +3062,7 @@ function switchTab(viewId, el) {
     if (viewId === 'dashboard') {
         if (typeof updateGlobalStats === 'function') updateGlobalStats();
         if (typeof renderRecentShipments === 'function') renderRecentShipments();
+        if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
     } else if (viewId === 'monitor') {
         if (typeof renderMonitorUI === 'function') renderMonitorUI();
         if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
@@ -3887,6 +3906,7 @@ function initUsersSnapshot() {
         renderRecentShipments();
         if(document.getElementById('view-chat') && document.getElementById('view-chat').classList.contains('active')) loadChatList();
         refreshAllMonitorData();
+        if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
     });
 }
 initUsersSnapshot();

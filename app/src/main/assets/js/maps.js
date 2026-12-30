@@ -198,9 +198,82 @@ function initMaps() {
         if (typeof refreshMapSizes === 'function') {
             refreshMapSizes();
         }
+        if (typeof currentOnlineCouriers !== 'undefined' && currentOnlineCouriers && Object.keys(currentOnlineCouriers).length > 0 && typeof updateMapMarkers === 'function') {
+            updateMapMarkers();
+        }
     } catch (e) {
         console.error("Leaflet Init Error:", e);
     }
+}
+
+function getCourierLocationTimestampMs(data) {
+    if (!data || typeof data !== 'object') return 0;
+    const raw = data.lastUpdated ?? data.timestamp ?? data.updatedAt ?? data.lastUpdate;
+    if (!raw) return 0;
+    if (typeof raw === 'number') {
+        if (!Number.isFinite(raw) || raw <= 0) return 0;
+        return raw < 1e12 ? raw * 1000 : raw;
+    }
+    if (typeof raw === 'object') {
+        const secs = Number(raw.seconds ?? raw._seconds);
+        if (Number.isFinite(secs) && secs > 0) {
+            const nanos = Number(raw.nanoseconds ?? raw._nanoseconds ?? 0);
+            return secs * 1000 + (Number.isFinite(nanos) ? Math.floor(nanos / 1e6) : 0);
+        }
+        if (typeof raw.toMillis === 'function') {
+            const ms = Number(raw.toMillis());
+            return Number.isFinite(ms) && ms > 0 ? ms : 0;
+        }
+        return 0;
+    }
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed) return 0;
+        if (/^\d+$/.test(trimmed)) {
+            const num = Number(trimmed);
+            if (!Number.isFinite(num) || num <= 0) return 0;
+            return num < 1e12 ? num * 1000 : num;
+        }
+        const parsed = new Date(trimmed).getTime();
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
+    return 0;
+}
+
+function formatCourierGpsAgeLabel(ts, nowMs = Date.now()) {
+    if (!ts) {
+        return { isStale: false, isOnline: true, ageText: '', statusText: 'LIVE GPS ON-TRACK' };
+    }
+    const diffMs = Math.max(0, nowMs - ts);
+    const STALE_MS = 5 * 60 * 1000;
+    const mins = Math.floor(diffMs / 60000);
+
+    if (diffMs < STALE_MS) {
+        return {
+            isStale: false,
+            isOnline: true,
+            ageText: mins < 1 ? 'Baru saja' : `${mins} mnt lalu`,
+            statusText: 'LIVE GPS ON-TRACK'
+        };
+    }
+
+    let ageText;
+    if (mins < 60) {
+        ageText = `${mins} mnt lalu`;
+    } else if (mins < 24 * 60) {
+        const hours = Math.floor(mins / 60);
+        ageText = `${hours} jam lalu`;
+    } else {
+        const days = Math.floor(mins / (24 * 60));
+        ageText = `${days} hari lalu`;
+    }
+
+    return {
+        isStale: true,
+        isOnline: false,
+        ageText,
+        statusText: `GPS OFFLINE · Terakhir aktif ${ageText}`
+    };
 }
 
 function matchesFocusedDriver(focusedId, candidateId) {
@@ -236,15 +309,19 @@ function setFocusedDriver(driverId) {
 
     const targetMap = getActiveTrackingMap();
 
-    // Determine coordinate of the focused personil
+    // Determine coordinate of the focused personil (pick freshest location across all matching UIDs)
     let targetPos = null;
+    let bestTs = -1;
     if (typeof currentOnlineCouriers !== 'undefined') {
         for (const k in currentOnlineCouriers) {
             if (matchesFocusedDriver(driverId, k)) {
                 const c = currentOnlineCouriers[k];
                 if (c && c.lat && c.lng) {
-                    targetPos = [parseFloat(c.lat), parseFloat(c.lng)];
-                    break;
+                    const ts = getCourierLocationTimestampMs(c);
+                    if (!targetPos || ts > bestTs) {
+                        targetPos = [parseFloat(c.lat), parseFloat(c.lng)];
+                        bestTs = ts;
+                    }
                 }
             }
         }
@@ -332,16 +409,20 @@ function updateMapMarkers(filter = "") {
     const search = filter.toLowerCase();
 
     const rawTrips = (typeof allCurrentTrips !== 'undefined' && Array.isArray(allCurrentTrips)) ? allCurrentTrips : [];
-    const scopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
+    const roleScopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
         ? window.KawanLamaScope.filterTripsForRole(rawTrips, window.currentUserRole)
         : rawTrips;
+    const scopedTrips = (typeof isTripInActiveBranch === 'function')
+        ? roleScopedTrips.filter(t => isTripInActiveBranch(t))
+        : roleScopedTrips;
     const todayScopedTrips = scopedTrips.filter(t => typeof isMonitorTripToday !== 'function' || isMonitorTripToday(t));
     const allowedCouriers = (window.KawanLamaScope && typeof window.KawanLamaScope.getAllowedCourierIdsForRole === 'function')
         ? window.KawanLamaScope.getAllowedCourierIdsForRole(todayScopedTrips, window.currentUserRole)
         : null;
 
-    // 1. Render Online Couriers / Drivers (Flicker-Free smooth in-place update)
+    // 1. Render Online Couriers / Drivers (deduplicated by canonical identity, freshest location wins)
     const activeCourierKeys = new Set();
+    const dedupedCouriers = new Map();
     if (typeof currentOnlineCouriers !== 'undefined') {
         for (const id in currentOnlineCouriers) {
             if (allowedCouriers && !allowedCouriers.has(id)) continue;
@@ -365,25 +446,51 @@ function updateMapMarkers(filter = "") {
                 continue;
             }
 
-            activeCourierKeys.add(id);
+            const norm = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(id, name) : null;
+            const canonicalKey = norm?.canonicalId || (name ? name.trim().toLowerCase() : String(id).toLowerCase());
+            const ts = getCourierLocationTimestampMs(c);
+
+            const existing = dedupedCouriers.get(canonicalKey);
+            if (!existing || ts > existing.ts) {
+                dedupedCouriers.set(canonicalKey, { canonicalKey, id, c, name, ts });
+            }
+        }
+
+        const nowMs = Date.now();
+        for (const { canonicalKey, id, c, name, ts } of dedupedCouriers.values()) {
+            activeCourierKeys.add(canonicalKey);
 
             const color = window.getCourierColor(id, name);
             const pos = [parseFloat(c.lat), parseFloat(c.lng)];
             const livePhotoUrl = (typeof window.getCourierPhoto === 'function') ? window.getCourierPhoto(id, name) : null;
+            const gpsState = formatCourierGpsAgeLabel(ts, nowMs);
+            const isStale = gpsState.isStale;
+            const isGpsActive = !isStale;
+            const pinTitle = isGpsActive
+                ? (gpsState.ageText ? `Kurir: ${name} (GPS Online · ${gpsState.ageText})` : `Kurir: ${name} (GPS Online)`)
+                : `Kurir: ${name} (Lokasi Terakhir · ${gpsState.ageText})`;
+            const onlineDotHtml = isGpsActive
+                ? '<span class="courier-gps-online-dot" data-gps-online="true" title="GPS Online" style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#10B981; border:2px solid #ffffff; box-shadow:0 0 6px rgba(16,185,129,0.85);"></span>'
+                : '';
 
             let liveIconHtml = '';
             if (livePhotoUrl) {
                 const fallbackAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name || id)}&background=0f172a&color=fff&bold=true`;
                 liveIconHtml = `
-                    <div style="position:relative; width:34px; height:34px; cursor:pointer;" title="Kurir: ${name}">
+                    <div style="position:relative; width:34px; height:34px; cursor:pointer;" title="${pinTitle}">
                         <div style="width:34px; height:34px; border-radius:50%; border:2.5px solid #ffffff; box-shadow:0 0 10px ${color}, 0 2px 6px rgba(0,0,0,0.3); overflow:hidden; background:#ffffff;">
                             <img src="${livePhotoUrl}" onerror="this.onerror=null;this.src='${fallbackAvatar}';" style="width:100%; height:100%; object-fit:cover;" alt="${name}">
                         </div>
-                        <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#10B981; border:2px solid #fff;"></span>
+                        ${onlineDotHtml}
                     </div>
                 `;
             } else {
-                liveIconHtml = `<div style="background:${color}; width:28px; height:28px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 10px ${color}; display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; font-weight:bold; cursor:pointer;"><i class="bi bi-geo-alt-fill"></i></div>`;
+                liveIconHtml = `
+                    <div style="position:relative; width:28px; height:28px; cursor:pointer;" title="${pinTitle}">
+                        <div style="background:${color}; width:28px; height:28px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 10px ${color}; display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; font-weight:bold;"><i class="bi bi-geo-alt-fill"></i></div>
+                        ${onlineDotHtml}
+                    </div>
+                `;
             }
 
             const courierIcon = L.divIcon({
@@ -393,65 +500,91 @@ function updateMapMarkers(filter = "") {
                 iconAnchor: livePhotoUrl ? [17, 17] : [14, 14]
             });
 
+            const statusBadgeHtml = isGpsActive
+                ? `<div class="d-flex align-items-center gap-1" style="color:${color}; font-size:10px; font-weight:800; letter-spacing:0.5px;"><span style="width:7px; height:7px; border-radius:50%; background:#10B981; display:inline-block;"></span>LIVE GPS ON-TRACK</div>
+                   ${gpsState.ageText ? `<div style="color:#64748B; font-size:10px; font-weight:600; margin-top:2px;">Update: ${gpsState.ageText}</div>` : ''}`
+                : `<div style="color:#64748B; font-size:10px; font-weight:800; letter-spacing:0.4px;">LOKASI TERAKHIR (GPS OFFLINE)</div>
+                   <div style="color:#B45309; font-size:10px; font-weight:700; margin-top:2px;">Terakhir aktif ${gpsState.ageText}</div>`;
+
             const popupHtml = `
                 <div style="min-width:160px; font-family: inherit;">
                     <div class="d-flex align-items-center gap-2 mb-1">
                         ${livePhotoUrl ? `<img src="${livePhotoUrl}" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:1px solid ${color};">` : ''}
                         <div style="font-weight:800; font-size:13px; color:#111827;">${name}</div>
                     </div>
-                    <div style="color:${color}; font-size:10px; font-weight:800; letter-spacing:0.5px;">LIVE GPS ON-TRACK</div>
+                    ${statusBadgeHtml}
                     <button class="btn btn-xs btn-dark w-100 mt-2 py-1 fw-bold" style="font-size:0.7rem; border-radius:6px;" onclick="setFocusedDriver('${id}')">
                         <i class="bi bi-crosshair me-1"></i> Fokus Driver Ini
                     </button>
                 </div>
             `;
 
-            const matchesMonitor = (!filter || name.toLowerCase().includes(search) || id.toLowerCase().includes(search));
+            const matchesMonitor = (!filter || name.toLowerCase().includes(search) || id.toLowerCase().includes(search) || canonicalKey.includes(search));
 
-            let entry = window.liveCourierMarkerInstances[id];
+            let entry = window.liveCourierMarkerInstances[canonicalKey];
             if (entry) {
+                const identityChanged = (entry.driverId !== id || entry.name !== name);
+                const iconChanged = (entry.photoUrl !== livePhotoUrl || entry.color !== color || identityChanged || entry.isStale !== isStale);
+                const popupChanged = (iconChanged || entry.ageText !== gpsState.ageText);
+                entry.driverId = id;
+                entry.name = name;
                 // Smooth position update WITHOUT destroying the DOM or re-loading images
-                if (entry.mDash) entry.mDash.setLatLng(pos);
+                if (entry.mDash) {
+                    entry.mDash.setLatLng(pos);
+                    entry.mDash.courierId = id;
+                    entry.mDash.courierName = name;
+                }
                 if (entry.mMon) {
                     entry.mMon.setLatLng(pos);
+                    entry.mMon.courierId = id;
+                    entry.mMon.courierName = name;
                     if (matchesMonitor && typeof monitorCouriersLayer !== 'undefined' && monitorCouriersLayer && !monitorCouriersLayer.hasLayer(entry.mMon)) {
                         monitorCouriersLayer.addLayer(entry.mMon);
                     } else if (!matchesMonitor && typeof monitorCouriersLayer !== 'undefined' && monitorCouriersLayer && monitorCouriersLayer.hasLayer(entry.mMon)) {
                         monitorCouriersLayer.removeLayer(entry.mMon);
                     }
                 }
-                if (entry.photoUrl !== livePhotoUrl || entry.color !== color) {
-                    if (entry.mDash) { entry.mDash.setIcon(courierIcon); entry.mDash.setPopupContent(popupHtml); }
-                    if (entry.mMon) { entry.mMon.setIcon(courierIcon); entry.mMon.setPopupContent(popupHtml); }
+                if (iconChanged) {
+                    if (entry.mDash) entry.mDash.setIcon(courierIcon);
+                    if (entry.mMon) entry.mMon.setIcon(courierIcon);
                     entry.photoUrl = livePhotoUrl;
                     entry.color = color;
+                    entry.isStale = isStale;
+                }
+                if (popupChanged) {
+                    if (entry.mDash) entry.mDash.setPopupContent(popupHtml);
+                    if (entry.mMon) entry.mMon.setPopupContent(popupHtml);
+                    entry.ageText = gpsState.ageText;
                 }
             } else {
-                let mDash = null;
-                if (typeof tripMarkersLayer !== 'undefined' && tripMarkersLayer) {
-                    mDash = L.marker(pos, { icon: courierIcon }).addTo(tripMarkersLayer);
-                    mDash.courierId = id;
-                    mDash.courierName = name;
-                    mDash.bindPopup(popupHtml);
-                    mDash.on('click', () => { setFocusedDriver(id); });
-                }
-
-                let mMon = null;
-                if (typeof monitorCouriersLayer !== 'undefined' && monitorCouriersLayer) {
-                    mMon = L.marker(pos, { icon: courierIcon });
-                    if (matchesMonitor) mMon.addTo(monitorCouriersLayer);
-                    mMon.courierId = id;
-                    mMon.courierName = name;
-                    mMon.bindPopup(popupHtml);
-                    mMon.on('click', () => { setFocusedDriver(id); });
-                }
-
-                window.liveCourierMarkerInstances[id] = {
-                    mDash,
-                    mMon,
+                const newEntry = {
+                    mDash: null,
+                    mMon: null,
                     photoUrl: livePhotoUrl,
-                    color: color
+                    color: color,
+                    driverId: id,
+                    name: name,
+                    isStale: isStale,
+                    ageText: gpsState.ageText
                 };
+                if (typeof tripMarkersLayer !== 'undefined' && tripMarkersLayer) {
+                    newEntry.mDash = L.marker(pos, { icon: courierIcon }).addTo(tripMarkersLayer);
+                    newEntry.mDash.courierId = id;
+                    newEntry.mDash.courierName = name;
+                    newEntry.mDash.bindPopup(popupHtml);
+                    newEntry.mDash.on('click', () => { setFocusedDriver(newEntry.driverId || id); });
+                }
+
+                if (typeof monitorCouriersLayer !== 'undefined' && monitorCouriersLayer) {
+                    newEntry.mMon = L.marker(pos, { icon: courierIcon });
+                    if (matchesMonitor) newEntry.mMon.addTo(monitorCouriersLayer);
+                    newEntry.mMon.courierId = id;
+                    newEntry.mMon.courierName = name;
+                    newEntry.mMon.bindPopup(popupHtml);
+                    newEntry.mMon.on('click', () => { setFocusedDriver(newEntry.driverId || id); });
+                }
+
+                window.liveCourierMarkerInstances[canonicalKey] = newEntry;
             }
         }
     }
@@ -652,9 +785,12 @@ function toggleHeatmap() {
 
     const points = [];
     const rawTrips = (typeof allCurrentTrips !== 'undefined' && Array.isArray(allCurrentTrips)) ? allCurrentTrips : [];
-    const scopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
+    const roleScopedTrips = (window.KawanLamaScope && typeof window.KawanLamaScope.filterTripsForRole === 'function')
         ? window.KawanLamaScope.filterTripsForRole(rawTrips, window.currentUserRole)
         : rawTrips;
+    const scopedTrips = (typeof isTripInActiveBranch === 'function')
+        ? roleScopedTrips.filter(t => isTripInActiveBranch(t))
+        : roleScopedTrips;
     const allowedCouriers = (window.KawanLamaScope && typeof window.KawanLamaScope.getAllowedCourierIdsForRole === 'function')
         ? window.KawanLamaScope.getAllowedCourierIdsForRole(scopedTrips, window.currentUserRole)
         : null;
@@ -1008,3 +1144,15 @@ window.addEventListener('load', () => {
     initMaps();
     initAutocomplete();
 });
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !window._wtrackStaleGpsTimer) {
+    window._wtrackStaleGpsTimer = setInterval(() => {
+        if (document.hidden) return;
+        const instances = window.liveCourierMarkerInstances;
+        const hasCouriers = (instances && Object.keys(instances).length > 0) ||
+            (typeof currentOnlineCouriers !== 'undefined' && currentOnlineCouriers && Object.keys(currentOnlineCouriers).length > 0);
+        if (hasCouriers && typeof updateMapMarkers === 'function') {
+            updateMapMarkers();
+        }
+    }, 60 * 1000);
+}
