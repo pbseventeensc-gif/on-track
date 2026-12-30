@@ -206,9 +206,7 @@ function initMaps() {
     }
 }
 
-function getCourierLocationTimestampMs(data) {
-    if (!data || typeof data !== 'object') return 0;
-    const raw = data.lastUpdated ?? data.timestamp ?? data.updatedAt ?? data.lastUpdate;
+function parseAnyTimestampMs(raw) {
     if (!raw) return 0;
     if (typeof raw === 'number') {
         if (!Number.isFinite(raw) || raw <= 0) return 0;
@@ -236,6 +234,28 @@ function getCourierLocationTimestampMs(data) {
         }
         const parsed = new Date(trimmed).getTime();
         return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
+    return 0;
+}
+
+function getCourierLocationTimestampMs(data) {
+    if (!data || typeof data !== 'object') return 0;
+    return parseAnyTimestampMs(data.lastUpdated ?? data.timestamp ?? data.updatedAt ?? data.lastUpdate);
+}
+
+function getStopTimestampMs(dest, trip) {
+    const candidates = [
+        dest?.completedAt,
+        dest?.completedTime,
+        dest?.arrivedAt,
+        dest?.proofPhotoAt,
+        trip?.completedAt,
+        trip?.acceptedTime,
+        trip?.assignedAt
+    ];
+    for (const c of candidates) {
+        const ms = parseAnyTimestampMs(c);
+        if (ms > 0) return ms;
     }
     return 0;
 }
@@ -452,23 +472,98 @@ function updateMapMarkers(filter = "") {
 
             const existing = dedupedCouriers.get(canonicalKey);
             if (!existing || ts > existing.ts) {
-                dedupedCouriers.set(canonicalKey, { canonicalKey, id, c, name, ts });
+                dedupedCouriers.set(canonicalKey, { canonicalKey, id, c, name, ts, fromTripFallback: false });
             }
         }
+    }
 
+    // 1b. Fallback person pins from today's trips for couriers without RTDB GPS yet (e.g., Cikokol / Pasar Minggu)
+    if (todayScopedTrips.length > 0) {
+        todayScopedTrips.forEach(t => {
+            if (!t || !t.courierId) return;
+            if (allowedCouriers && !allowedCouriers.has(t.courierId)) return;
+            if (typeof isCourierInActiveBranch === 'function' && !isCourierInActiveBranch(t.courierId)) return;
+            if (window.focusedDriverId && !matchesFocusedDriver(window.focusedDriverId, t.courierId)) return;
+
+            const name = (typeof registeredUsers !== 'undefined' && registeredUsers[t.courierId])
+                ? registeredUsers[t.courierId]
+                : (typeof getCourierDisplayName === 'function' ? getCourierDisplayName(t.courierId) : (t.courierName || ''));
+            if (typeof isRecognizedCourier === 'function' && !isRecognizedCourier(t.courierId, name)) return;
+
+            const norm = (typeof normalizeCourierIdentity === 'function') ? normalizeCourierIdentity(t.courierId, name) : null;
+            const canonicalKey = norm?.canonicalId || (name ? name.trim().toLowerCase() : String(t.courierId).toLowerCase());
+
+            const existing = dedupedCouriers.get(canonicalKey);
+            if (existing && !existing.fromTripFallback) return; // Real RTDB GPS always wins
+
+            const dests = Array.isArray(t.destinations) ? t.destinations : [];
+            let bestStop = null;
+            dests.forEach((d, idx) => {
+                if (!d) return;
+                const lat = parseFloat(d.latitude !== undefined ? d.latitude : d.lat);
+                const lng = parseFloat(d.longitude !== undefined ? d.longitude : d.lng);
+                if (!isInsideJabodetabekArea(lat, lng)) return;
+                const isDoneOrArrived = !!(
+                    d.proofPhotoUrl || d.proofPhotoSj ||
+                    (Array.isArray(d.proofPhotoItems) && d.proofPhotoItems.length > 0) ||
+                    d.status === 'done' || d.status === 'completed' || d.status === 'delivered' || d.status === 'arrived'
+                );
+                const tier = isDoneOrArrived ? 2 : 1;
+                const stopTs = getStopTimestampMs(d, t);
+                const stopIndex = Number(d.stopIndex !== undefined ? d.stopIndex : (idx + 1)) || (idx + 1);
+                const candidate = { lat, lng, ts: stopTs, tier, stopIndex, locationName: d.locationName || '' };
+                if (!bestStop ||
+                    candidate.tier > bestStop.tier ||
+                    (candidate.tier === bestStop.tier && candidate.ts > bestStop.ts) ||
+                    (candidate.tier === bestStop.tier && candidate.ts === bestStop.ts && candidate.stopIndex > bestStop.stopIndex)) {
+                    bestStop = candidate;
+                }
+            });
+
+            if (!bestStop) return;
+            const prev = existing && existing.fromTripFallback ? existing._fallbackBest : null;
+            if (!prev ||
+                bestStop.tier > prev.tier ||
+                (bestStop.tier === prev.tier && bestStop.ts > prev.ts) ||
+                (bestStop.tier === prev.tier && bestStop.ts === prev.ts && bestStop.stopIndex > prev.stopIndex)) {
+                dedupedCouriers.set(canonicalKey, {
+                    canonicalKey,
+                    id: t.courierId,
+                    c: { lat: bestStop.lat, lng: bestStop.lng },
+                    name,
+                    ts: bestStop.ts,
+                    fromTripFallback: true,
+                    fallbackLocationName: bestStop.locationName,
+                    _fallbackBest: bestStop
+                });
+            }
+        });
+    }
+
+    if (dedupedCouriers.size > 0) {
         const nowMs = Date.now();
-        for (const { canonicalKey, id, c, name, ts } of dedupedCouriers.values()) {
+        for (const { canonicalKey, id, c, name, ts, fromTripFallback, fallbackLocationName } of dedupedCouriers.values()) {
             activeCourierKeys.add(canonicalKey);
 
             const color = window.getCourierColor(id, name);
             const pos = [parseFloat(c.lat), parseFloat(c.lng)];
             const livePhotoUrl = (typeof window.getCourierPhoto === 'function') ? window.getCourierPhoto(id, name) : null;
-            const gpsState = formatCourierGpsAgeLabel(ts, nowMs);
-            const isStale = gpsState.isStale;
+            const rawGpsState = formatCourierGpsAgeLabel(ts, nowMs);
+            const gpsState = fromTripFallback
+                ? {
+                    isStale: true,
+                    isOnline: false,
+                    ageText: ts ? rawGpsState.ageText : '',
+                    statusText: 'LOKASI TERAKHIR (GPS OFFLINE)'
+                }
+                : rawGpsState;
+            const isStale = fromTripFallback ? true : gpsState.isStale;
             const isGpsActive = !isStale;
-            const pinTitle = isGpsActive
-                ? (gpsState.ageText ? `Kurir: ${name} (GPS Online · ${gpsState.ageText})` : `Kurir: ${name} (GPS Online)`)
-                : `Kurir: ${name} (Lokasi Terakhir · ${gpsState.ageText})`;
+            const pinTitle = fromTripFallback
+                ? `Kurir: ${name} (Lokasi Terakhir · ${fallbackLocationName || 'Titik Tugas Hari Ini'})`
+                : (isGpsActive
+                    ? (gpsState.ageText ? `Kurir: ${name} (GPS Online · ${gpsState.ageText})` : `Kurir: ${name} (GPS Online)`)
+                    : `Kurir: ${name} (Lokasi Terakhir · ${gpsState.ageText})`);
             const onlineDotHtml = isGpsActive
                 ? '<span class="courier-gps-online-dot" data-gps-online="true" title="GPS Online" style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#10B981; border:2px solid #ffffff; box-shadow:0 0 6px rgba(16,185,129,0.85);"></span>'
                 : '';
@@ -500,11 +595,14 @@ function updateMapMarkers(filter = "") {
                 iconAnchor: livePhotoUrl ? [17, 17] : [14, 14]
             });
 
-            const statusBadgeHtml = isGpsActive
-                ? `<div class="d-flex align-items-center gap-1" style="color:${color}; font-size:10px; font-weight:800; letter-spacing:0.5px;"><span style="width:7px; height:7px; border-radius:50%; background:#10B981; display:inline-block;"></span>LIVE GPS ON-TRACK</div>
-                   ${gpsState.ageText ? `<div style="color:#64748B; font-size:10px; font-weight:600; margin-top:2px;">Update: ${gpsState.ageText}</div>` : ''}`
-                : `<div style="color:#64748B; font-size:10px; font-weight:800; letter-spacing:0.4px;">LOKASI TERAKHIR (GPS OFFLINE)</div>
-                   <div style="color:#B45309; font-size:10px; font-weight:700; margin-top:2px;">Terakhir aktif ${gpsState.ageText}</div>`;
+            const statusBadgeHtml = fromTripFallback
+                ? `<div style="color:#64748B; font-size:10px; font-weight:800; letter-spacing:0.4px;">LOKASI TERAKHIR (GPS OFFLINE)</div>
+                   <div style="color:#B45309; font-size:10px; font-weight:700; margin-top:2px;">Titik tugas: ${fallbackLocationName || 'Hari ini'}${gpsState.ageText ? ` (${gpsState.ageText})` : ''}</div>`
+                : (isGpsActive
+                    ? `<div class="d-flex align-items-center gap-1" style="color:${color}; font-size:10px; font-weight:800; letter-spacing:0.5px;"><span style="width:7px; height:7px; border-radius:50%; background:#10B981; display:inline-block;"></span>LIVE GPS ON-TRACK</div>
+                       ${gpsState.ageText ? `<div style="color:#64748B; font-size:10px; font-weight:600; margin-top:2px;">Update: ${gpsState.ageText}</div>` : ''}`
+                    : `<div style="color:#64748B; font-size:10px; font-weight:800; letter-spacing:0.4px;">LOKASI TERAKHIR (GPS OFFLINE)</div>
+                       <div style="color:#B45309; font-size:10px; font-weight:700; margin-top:2px;">Terakhir aktif ${gpsState.ageText}</div>`);
 
             const popupHtml = `
                 <div style="min-width:160px; font-family: inherit;">
@@ -524,8 +622,9 @@ function updateMapMarkers(filter = "") {
             let entry = window.liveCourierMarkerInstances[canonicalKey];
             if (entry) {
                 const identityChanged = (entry.driverId !== id || entry.name !== name);
-                const iconChanged = (entry.photoUrl !== livePhotoUrl || entry.color !== color || identityChanged || entry.isStale !== isStale);
-                const popupChanged = (iconChanged || entry.ageText !== gpsState.ageText);
+                const fallbackChanged = (!!entry.fromTripFallback !== !!fromTripFallback);
+                const iconChanged = (entry.photoUrl !== livePhotoUrl || entry.color !== color || identityChanged || entry.isStale !== isStale || fallbackChanged);
+                const popupChanged = (iconChanged || entry.ageText !== gpsState.ageText || entry.fallbackLocationName !== (fallbackLocationName || ''));
                 entry.driverId = id;
                 entry.name = name;
                 // Smooth position update WITHOUT destroying the DOM or re-loading images
@@ -550,11 +649,13 @@ function updateMapMarkers(filter = "") {
                     entry.photoUrl = livePhotoUrl;
                     entry.color = color;
                     entry.isStale = isStale;
+                    entry.fromTripFallback = !!fromTripFallback;
                 }
                 if (popupChanged) {
                     if (entry.mDash) entry.mDash.setPopupContent(popupHtml);
                     if (entry.mMon) entry.mMon.setPopupContent(popupHtml);
                     entry.ageText = gpsState.ageText;
+                    entry.fallbackLocationName = fallbackLocationName || '';
                 }
             } else {
                 const newEntry = {
@@ -565,10 +666,12 @@ function updateMapMarkers(filter = "") {
                     driverId: id,
                     name: name,
                     isStale: isStale,
+                    fromTripFallback: !!fromTripFallback,
+                    fallbackLocationName: fallbackLocationName || '',
                     ageText: gpsState.ageText
                 };
                 if (typeof tripMarkersLayer !== 'undefined' && tripMarkersLayer) {
-                    newEntry.mDash = L.marker(pos, { icon: courierIcon }).addTo(tripMarkersLayer);
+                    newEntry.mDash = L.marker(pos, { icon: courierIcon, zIndexOffset: 500 }).addTo(tripMarkersLayer);
                     newEntry.mDash.courierId = id;
                     newEntry.mDash.courierName = name;
                     newEntry.mDash.bindPopup(popupHtml);
@@ -576,7 +679,7 @@ function updateMapMarkers(filter = "") {
                 }
 
                 if (typeof monitorCouriersLayer !== 'undefined' && monitorCouriersLayer) {
-                    newEntry.mMon = L.marker(pos, { icon: courierIcon });
+                    newEntry.mMon = L.marker(pos, { icon: courierIcon, zIndexOffset: 500 });
                     if (matchesMonitor) newEntry.mMon.addTo(monitorCouriersLayer);
                     newEntry.mMon.courierId = id;
                     newEntry.mMon.courierName = name;

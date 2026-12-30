@@ -29,9 +29,13 @@
     const target = scopedKey ? SCOPED_ACCOUNTS[scopedKey] : null;
     const EMAIL = target?.email || '', UID = target?.uid || '';
     const scoped = Boolean(target);
-    let account = null, auth = null, watch = null, wake = null, generation = 0;
+    let account = null, auth = null, activeUid = UID, watch = null, wake = null, generation = 0;
     let enabled = false, last = null, lastSent = 0, km = 0, writing = false, battery = null, kmLoaded = false;
     const pref = target?.pref || 'wtrack_web_gps';
+    function resolveActiveUid(profile, authObj) {
+        if (scoped) return UID;
+        return String(authObj?.currentUser?.uid || profile?.authUid || profile?.uid || '').trim();
+    }
     function allows(user) {
         if (!scoped) return true;
         if (!user || user.isAnonymous) return false;
@@ -39,6 +43,12 @@
         if (!uidMatch) return false;
         const email = String(user.email || user.providerData?.[0]?.email || '').trim().toLowerCase();
         return !email || email === EMAIL;
+    }
+    function isAllowedSession(profile, authObj) {
+        if (scoped) return allows(profile) && allows(authObj?.currentUser);
+        if (!profile || profile.isAnonymous) return false;
+        if (authObj?.currentUser?.isAnonymous) return false;
+        return Boolean(resolveActiveUid(profile, authObj));
     }
     function status(text) { const el = root.document?.getElementById('web-gps-status'); if (el) el.textContent = text; }
     function configure() {
@@ -80,55 +90,80 @@
         try { const acquired = await root.navigator.wakeLock.request('screen'); if (version !== generation || root.document?.hidden) acquired.release(); else wake = acquired; } catch (_) {}
     }
     function pause() { generation++; writing = false; if (watch !== null) root.navigator?.geolocation?.clearWatch(watch); watch = null; release(); }
-    function stop() { pause(); account = null; auth = null; last = null; lastSent = 0; writing = false; kmLoaded = false; }
+    function stop() { pause(); account = null; auth = null; activeUid = scoped ? UID : ''; enabled = false; last = null; lastSent = 0; writing = false; kmLoaded = false; }
     function connect(user, courierAuth) {
-        if (!scoped) return;
-        if (!allows(user)) { stop(); return; }
-        if (account?.uid === user.uid && auth === courierAuth) return;
-        stop(); account = user; auth = courierAuth; configure();
-        try { enabled = root.localStorage.getItem(pref) === 'true'; } catch (_) {}
+        if (scoped && !allows(user)) { stop(); return; }
+        const nextUid = resolveActiveUid(user, courierAuth);
+        if (!nextUid || courierAuth?.currentUser?.isAnonymous || user?.isAnonymous) { stop(); return; }
+        if (activeUid === nextUid && auth === courierAuth && account) return;
+        stop(); account = user; auth = courierAuth; activeUid = nextUid;
+        if (scoped) {
+            configure();
+            try { enabled = root.localStorage.getItem(pref) === 'true'; } catch (_) {}
+        } else {
+            enabled = true;
+        }
         root.navigator?.getBattery?.().then(value => { battery = value; }).catch(() => {});
         if (enabled) startTracking();
     }
-    function startTracking() {
-        if (!scoped || !enabled || !allows(account) || !allows(auth?.currentUser) || watch !== null || root.document?.hidden) return;
-        if (!root.navigator?.geolocation) { status('GPS belum tersedia di browser ini.'); return; }
+    async function publishPosition(position, force = false) {
         const version = generation;
-        keepAwake(); status('Meminta lokasi GPS…');
-        watch = root.navigator.geolocation.watchPosition(async position => {
-            if (version !== generation || !allows(auth?.currentUser) || writing) return;
-            const c = position.coords, now = Date.now();
-            if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return;
-            if (c.accuracy > 75) { status('Sinyal GPS belum akurat. Pindah ke area terbuka.'); return; }
-            if (lastSent && now - lastSent < 20000) return;
-            const meters = last ? distance(last, c) : 0;
-            writing = true;
-            try {
-                const reference = root.firebase.database(root.courierFirebaseApp).ref('courier_live_location/' + UID);
-                if (!kmLoaded) {
-                    const snapshot = await reference.once('value');
-                    if (version !== generation || !allows(auth?.currentUser)) return;
-                    km = Number(snapshot.val()?.totalDistanceKm) || 0; kmLoaded = true;
-                }
-                const nextKm = km + (meters >= 15 && meters <= 2000 ? meters * 1.18 / 1000 : 0);
-                await reference.update({
-                    courierId: UID, lat: c.latitude, lng: c.longitude, accuracy: c.accuracy || 0,
-                    batteryLevel: battery ? Math.round(battery.level * 100) : null,
-                    lastUpdated: root.firebase.database.ServerValue?.TIMESTAMP || now,
-                    totalDistanceKm: nextKm, source: 'courier-web'
-                });
-                if (version !== generation) return;
-                last = {latitude:c.latitude, longitude:c.longitude}; lastSent = now; km = nextKm;
-                status('GPS aktif · tetap buka halaman saat bertugas.');
-            } catch (_) { if (version === generation) status('Lokasi belum terkirim. Periksa koneksi internet.'); }
-            finally { if (version === generation) writing = false; }
+        if (!isAllowedSession(account, auth) || !activeUid || writing) return;
+        const c = position?.coords;
+        if (!c || !Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return;
+        const now = Date.now();
+        const maxAcc = scoped ? 75 : 150;
+        if (Number.isFinite(c.accuracy) && c.accuracy > maxAcc) {
+            if (scoped) status('Sinyal GPS belum akurat. Pindah ke area terbuka.');
+            return;
+        }
+        const minInterval = force ? 10000 : 20000;
+        if (lastSent && now - lastSent < minInterval) return;
+        if (typeof root.firebase?.database !== 'function') return;
+        const targetUid = activeUid;
+        const meters = last ? distance(last, c) : 0;
+        writing = true;
+        try {
+            const reference = root.firebase.database(root.courierFirebaseApp).ref('courier_live_location/' + targetUid);
+            if (!kmLoaded) {
+                const snapshot = await reference.once('value');
+                if (version !== generation || !isAllowedSession(account, auth) || activeUid !== targetUid) return;
+                km = Number(snapshot.val()?.totalDistanceKm) || 0; kmLoaded = true;
+            }
+            const nextKm = km + (meters >= 15 && meters <= 2000 ? meters * 1.18 / 1000 : 0);
+            await reference.update({
+                courierId: targetUid, lat: c.latitude, lng: c.longitude, accuracy: c.accuracy || 0,
+                batteryLevel: battery ? Math.round(battery.level * 100) : null,
+                lastUpdated: root.firebase.database.ServerValue?.TIMESTAMP || now,
+                totalDistanceKm: nextKm, source: scoped ? 'courier-web' : 'kurir-web'
+            });
+            if (version !== generation) return;
+            last = {latitude: c.latitude, longitude: c.longitude}; lastSent = now; km = nextKm;
+            if (scoped) status('GPS aktif · tetap buka halaman saat bertugas.');
+        } catch (_) {
+            if (version === generation && scoped) status('Lokasi belum terkirim. Periksa koneksi internet.');
+        } finally {
+            if (version === generation) writing = false;
+        }
+    }
+    function startTracking() {
+        if (!enabled || !isAllowedSession(account, auth) || !activeUid || watch !== null || root.document?.hidden) return;
+        if (!root.navigator?.geolocation) { if (scoped) status('GPS belum tersedia di browser ini.'); return; }
+        const version = generation;
+        keepAwake(); if (scoped) status('Meminta lokasi GPS…');
+        watch = root.navigator.geolocation.watchPosition(position => {
+            if (version !== generation) return;
+            return publishPosition(position, false);
         }, error => {
             if (version !== generation) return;
-            status(error.code === 1 ? 'Izin lokasi belum diberikan. Ketuk Aktifkan GPS untuk mencoba lagi.' : 'Lokasi belum terbaca. Periksa GPS dan koneksi.');
+            if (scoped) status(error.code === 1 ? 'Izin lokasi belum diberikan. Ketuk Aktifkan GPS untuk mencoba lagi.' : 'Lokasi belum terbaca. Periksa GPS dan koneksi.');
             if (error.code === 1) pause();
-        }, {enableHighAccuracy:true, maximumAge:15000, timeout:20000});
+        }, {enableHighAccuracy: true, maximumAge: 15000, timeout: 20000});
     }
-    root.CourierWeb = {scoped, account: target, allows, configure, tripQuery, connect, stop, startTracking};
+    function reportFix(position) {
+        return publishPosition(position, true);
+    }
+    root.CourierWeb = {scoped, account: target, allows, configure, tripQuery, connect, stop, startTracking, reportFix};
     root.document?.addEventListener('DOMContentLoaded', configure);
     root.document?.addEventListener('visibilitychange', () => { if (root.document.hidden) pause(); else if (enabled) startTracking(); });
     root.addEventListener?.('pagehide', pause);

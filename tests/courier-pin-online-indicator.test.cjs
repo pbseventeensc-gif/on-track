@@ -43,6 +43,7 @@ function loadMapsHarness({
         const m = {
             pos,
             icon: opts.icon,
+            zIndexOffset: opts.zIndexOffset,
             addTo(layer) { layer.addLayer(m); return m; },
             setLatLng(p) { m.pos = p; },
             setIcon(ic) { m.icon = ic; },
@@ -301,12 +302,131 @@ test('Pusat, Cikokol, and Pasar Minggu branch scoping preserves Cikokol master b
     assert.match(switchTabBlock, /updateMapMarkers\(activeFilter\)/);
 });
 
-test('js/maps.js and js/app.js stay byte-for-byte synced across public and Android asset mirrors', () => {
-    for (const rel of ['js/maps.js', 'js/app.js']) {
-        const rootContent = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-        const publicContent = fs.readFileSync(path.join(ROOT, 'public', rel), 'utf8');
-        const androidContent = fs.readFileSync(path.join(ROOT, 'app/src/main/assets', rel), 'utf8');
-        assert.equal(publicContent, rootContent, `public/${rel} must match ${rel}`);
-        assert.equal(androidContent, rootContent, `app/src/main/assets/${rel} must match ${rel}`);
-    }
+    test('js/maps.js and js/app.js stay byte-for-byte synced across public and Android asset mirrors', () => {
+        for (const rel of ['js/maps.js', 'js/app.js', 'js/courier_web.js', 'index.html', 'kurir.html', 'kurir-eri.html', 'kurir-baihaqi.html']) {
+            const rootContent = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+            const publicContent = fs.readFileSync(path.join(ROOT, 'public', rel), 'utf8');
+            const androidContent = fs.readFileSync(path.join(ROOT, 'app/src/main/assets', rel), 'utf8');
+            assert.equal(publicContent, rootContent, `public/${rel} must match ${rel}`);
+            assert.equal(androidContent, rootContent, `app/src/main/assets/${rel} must match ${rel}`);
+        }
+    });
+
+test('Cikokol courier without RTDB GPS renders lit-up fallback person pin from today trip stops and upgrades to green dot when RTDB GPS arrives', () => {
+    const now = 1_767_000_000_000;
+    const faturUid = 'VMYFPqygNbQr59w0C6oTjn1m62M2';
+    const { sandbox, addedToDash } = loadMapsHarness({
+        nowMs: now,
+        onlineCouriers: {},
+        registeredUsers: { [faturUid]: 'Faturahman' },
+        uidToCanon: { [faturUid]: { canonicalId: 'faturahman', displayName: 'Faturahman' } },
+        photoFn: () => 'https://ui-avatars.com/api/?name=Faturahman&background=0f172a&color=fff&bold=true',
+        colorFn: () => '#2563EB',
+    });
+
+    sandbox.allCurrentTrips = [
+        {
+            id: 'TRIP_CKK_TODAY',
+            courierId: faturUid,
+            courierName: 'Faturahman',
+            branchId: 'cikokol',
+            status: 'in_progress',
+            destinations: [
+                {
+                    stopIndex: 1,
+                    locationName: 'Toko Cikokol 1',
+                    latitude: -6.1932,
+                    longitude: 106.6383,
+                    status: 'done',
+                    proofPhotoUrl: 'https://example.com/pod1.jpg',
+                    completedAt: new Date(now - 20 * 60 * 1000).toISOString(),
+                },
+                {
+                    stopIndex: 2,
+                    locationName: 'Toko Bitung 2',
+                    latitude: -6.2241,
+                    longitude: 106.5642,
+                    status: 'pending',
+                }
+            ]
+        }
+    ];
+
+    sandbox.updateMapMarkers();
+    // 1 courier person pin + 2 destination stop pins on tripMarkersLayer
+    const courierMarkers = [...addedToDash].filter(m => m.courierId === faturUid);
+    assert.equal(courierMarkers.length, 1);
+    const pin = courierMarkers[0];
+    assert.deepEqual(Array.from(pin.pos), [-6.1932, 106.6383]);
+    assert.equal(pin.zIndexOffset, 500);
+    assert.match(pin.icon.html, /box-shadow:0 0 10px #2563EB/);
+    assert.doesNotMatch(pin.icon.html, /grayscale/);
+    assert.doesNotMatch(pin.icon.html, /data-gps-online="true"/);
+    assert.match(pin.popup, /LOKASI TERAKHIR \(GPS OFFLINE\)/);
+    assert.match(pin.popup, /Toko Cikokol 1/);
+
+    // Now live RTDB GPS arrives for Faturahman -> overrides fallback position & shows green online dot
+    sandbox.currentOnlineCouriers[faturUid] = {
+        lat: -6.2105,
+        lng: 106.6012,
+        lastUpdated: now - 15 * 1000,
+    };
+    sandbox.updateMapMarkers();
+    assert.deepEqual(Array.from(pin.pos), [-6.2105, 106.6012]);
+    assert.match(pin.icon.html, /data-gps-online="true"/);
+    assert.match(pin.icon.html, /background:#10B981/);
+    assert.match(pin.popup, /LIVE GPS ON-TRACK/);
+});
+
+test('CourierWeb publishes live GPS to RTDB for unscoped /kurir.html couriers (Cikokol / Pasar Minggu) via watchPosition and reportFix', async () => {
+    const faturUid = 'VMYFPqygNbQr59w0C6oTjn1m62M2';
+    const events = {}, writes = [], paths = [];
+    let watchCallback, clearCount = 0;
+    const auth = { currentUser: { uid: faturUid, isAnonymous: false } };
+    const ref = {
+        once: async () => ({ val: () => ({ totalDistanceKm: 5.5 }) }),
+        update: async (value) => writes.push(value),
+    };
+    const database = () => ({ ref: (p) => { paths.push(p); return ref; } });
+    database.ServerValue = { TIMESTAMP: { '.sv': 'timestamp' } };
+    const document = {
+        hidden: false,
+        addEventListener: (n, f) => { events[n] = f; },
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        documentElement: { classList: { add() {} } },
+    };
+    const window = {
+        location: { pathname: '/kurir.html', search: '' },
+        document,
+        localStorage: { getItem: () => null, setItem() {} },
+        addEventListener: (n, f) => { events[n] = f; },
+        navigator: {
+            geolocation: {
+                watchPosition: (success) => { watchCallback = success; return 7; },
+                clearWatch: () => { clearCount++; },
+            },
+        },
+        firebase: { database },
+        courierFirebaseApp: { name: 'wtrack-courier' },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/courier_web.js'), 'utf8'), { window, URLSearchParams, console });
+
+    assert.equal(window.CourierWeb.scoped, false);
+    window.CourierWeb.connect({ authUid: faturUid, uid: faturUid, name: 'Faturahman' }, auth);
+    assert.equal(typeof watchCallback, 'function', 'unscoped /kurir.html must start watchPosition on login');
+
+    await watchCallback({ coords: { latitude: -6.1932, longitude: 106.6383, accuracy: 25 } });
+    assert.equal(writes.length, 1);
+    assert.equal(paths[0], 'courier_live_location/' + faturUid);
+    assert.equal(writes[0].courierId, faturUid);
+    assert.equal(writes[0].source, 'kurir-web');
+    assert.equal(writes[0].totalDistanceKm, 5.5);
+
+    // Stopping clears watch and prevents further reportFix writes
+    window.CourierWeb.stop();
+    assert.ok(clearCount >= 1);
+    await window.CourierWeb.reportFix({ coords: { latitude: -6.2, longitude: 106.64, accuracy: 20 } });
+    assert.equal(writes.length, 1);
 });
