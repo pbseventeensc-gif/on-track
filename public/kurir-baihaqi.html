@@ -29,7 +29,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
     <script src="js/browser_session.js?v=20261118.1"></script>
-    <script src="js/courier_web.js?v=20261230.1"></script>
+    <script src="js/courier_web.js?v=20261230.2"></script>
 
     <style>
         :root {
@@ -2737,21 +2737,48 @@
             ? doc.branches[key]
             : null;
         if (branchCfg) {
-            const br = parseFloat(branchCfg.geofenceRadius || branchCfg.radius || branchCfg.minDistance);
-            if (br && !isNaN(br) && br > 0) return br;
+            const br = parseFloat(branchCfg.geofenceRadius || branchCfg.radius);
+            if (br && !isNaN(br) && br >= 200) return br;
+            const legacy = parseFloat(branchCfg.minDistance);
+            if (legacy && !isNaN(legacy) && legacy >= 200) return legacy;
         }
         if (key === 'pusat') {
-            const r = parseFloat(doc.geofenceRadius || doc.radius || doc.minDistance);
-            if (r && !isNaN(r) && r > 0) return r;
+            const r = parseFloat(doc.geofenceRadius || doc.radius);
+            if (r && !isNaN(r) && r >= 200) return r;
+            const legacy = parseFloat(doc.minDistance);
+            if (legacy && !isNaN(legacy) && legacy >= 200) return legacy;
         }
         return 200;
     }
 
+    function resolveTrackingConfigIntervalForBranch(data, branchId) {
+        const key = normalizeCourierBranchKey(branchId);
+        const doc = data && typeof data === 'object' ? data : {};
+        const branchCfg = (doc.branches && typeof doc.branches === 'object' && doc.branches[key] && typeof doc.branches[key] === 'object')
+            ? doc.branches[key]
+            : null;
+        if (branchCfg) {
+            const bMs = Number(branchCfg.intervalMs);
+            if (Number.isFinite(bMs) && bMs > 0) return bMs;
+        }
+        if (key === 'pusat') {
+            const pMs = Number(doc.intervalMs);
+            if (Number.isFinite(pMs) && pMs > 0) return pMs;
+        }
+        return 60 * 1000;
+    }
+
     function applyAdminTrackingConfigForCurrentCourier() {
         if (!lastAdminTrackingConfigData) return;
-        const r = resolveTrackingConfigRadiusForBranch(lastAdminTrackingConfigData, typeof currentCourier !== 'undefined' ? currentCourier?.branchId : '');
+        const branchId = typeof currentCourier !== 'undefined' ? currentCourier?.branchId : '';
+        const r = resolveTrackingConfigRadiusForBranch(lastAdminTrackingConfigData, branchId);
+        const intervalMs = resolveTrackingConfigIntervalForBranch(lastAdminTrackingConfigData, branchId);
         gpsConfig.radius = r;
+        gpsConfig.intervalMs = intervalMs;
         gpsConfigSyncedFromServer = true;
+        if (typeof window !== 'undefined' && window.CourierWeb && typeof window.CourierWeb.setTrackingConfig === 'function') {
+            window.CourierWeb.setTrackingConfig({ intervalMs });
+        }
         updateGpsUi();
     }
 
@@ -3379,6 +3406,7 @@
             } catch (_) {}
         }
         window.CourierWeb?.connect(profile, firebase.auth(typeof firebase.app === 'function' ? firebase.app('wtrack-courier') : undefined));
+        if (typeof applyAdminTrackingConfigForCurrentCourier === 'function') applyAdminTrackingConfigForCurrentCourier();
         applyCourierProfile();
         syncCourierProfileFromFirestore(currentCourier);
         syncFirestoreTrips();
@@ -6177,7 +6205,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="1597fd8baf2926f2"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="6f1d63c13e2658ad"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

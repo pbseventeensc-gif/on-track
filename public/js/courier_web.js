@@ -31,6 +31,7 @@
     const scoped = Boolean(target);
     let account = null, auth = null, activeUid = UID, watch = null, wake = null, generation = 0;
     let enabled = false, last = null, lastSent = 0, km = 0, writing = false, battery = null, kmLoaded = false;
+    let configuredIntervalMs = 20000;
     const pref = target?.pref || 'wtrack_web_gps';
     function resolveActiveUid(profile, authObj) {
         if (scoped) return UID;
@@ -117,7 +118,7 @@
             if (scoped) status('Sinyal GPS belum akurat. Pindah ke area terbuka.');
             return;
         }
-        const minInterval = force ? 10000 : 20000;
+        const minInterval = force ? 10000 : configuredIntervalMs;
         if (lastSent && now - lastSent < minInterval) return;
         if (typeof root.firebase?.database !== 'function') return;
         const targetUid = activeUid;
@@ -160,10 +161,16 @@
             if (error.code === 1) pause();
         }, {enableHighAccuracy: true, maximumAge: 15000, timeout: 20000});
     }
+    function setTrackingConfig(cfg) {
+        const ms = Number(cfg?.intervalMs);
+        if (Number.isFinite(ms) && ms > 0) {
+            configuredIntervalMs = Math.max(15000, Math.min(60 * 60 * 1000, ms));
+        }
+    }
     function reportFix(position) {
         return publishPosition(position, true);
     }
-    root.CourierWeb = {scoped, account: target, allows, configure, tripQuery, connect, stop, startTracking, reportFix};
+    root.CourierWeb = {scoped, account: target, allows, configure, tripQuery, connect, stop, startTracking, reportFix, setTrackingConfig};
     root.document?.addEventListener('DOMContentLoaded', configure);
     root.document?.addEventListener('visibilitychange', () => { if (root.document.hidden) pause(); else if (enabled) startTracking(); });
     root.addEventListener?.('pagehide', pause);

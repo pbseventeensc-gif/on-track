@@ -1,21 +1,26 @@
 package com.KurirKita
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.location.Location
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.KurirKita.model.CourierLocation
 import com.google.android.gms.location.*
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 
 class TrackingService : Service() {
@@ -28,31 +33,73 @@ class TrackingService : Service() {
     private var totalDistanceKm: Double = 0.0
     private var trackingIntervalMs: Long = 20000L // 20 detik (Hemat baterai & anti panas)
     private var trackingMinDistance: Float = 20f  // Minimal gerak 20 meter baru update GPS
+    private var courierBranchKey: String = "pusat"
+    private var lastTrackingConfigSnapshot: DocumentSnapshot? = null
+
+    private fun normalizeBranchKey(raw: String?): String {
+        val compact = (raw ?: "").lowercase().replace(Regex("[^a-z0-9]+"), "")
+        return when {
+            compact.isEmpty() || compact == "pusat" || compact == "all" -> "pusat"
+            compact == "cikokol" -> "cikokol"
+            compact == "pasarminggu" || compact == "pasming" -> "pasar_minggu"
+            else -> (raw ?: "pusat").lowercase().trim().replace(Regex("\\s+"), "_")
+        }
+    }
+
+    private fun applyRemoteTrackingConfig(snapshot: DocumentSnapshot?) {
+        if (snapshot == null || !snapshot.exists()) return
+        val branchesMap = snapshot.get("branches") as? Map<*, *>
+        val branchCfg = branchesMap?.get(courierBranchKey) as? Map<*, *>
+
+        val rawInterval = (branchCfg?.get("intervalMs") as? Number)?.toLong()
+            ?: if (courierBranchKey == "pusat") snapshot.getLong("intervalMs") else null
+
+        // Decouple GPS movement distance from geofenceRadius (>= 200m)
+        val rawBranchDist = (branchCfg?.get("trackingMinDistance") as? Number)?.toDouble()
+        val rawLegacyDist = if (courierBranchKey == "pusat") {
+            snapshot.getDouble("trackingMinDistance")
+                ?: snapshot.getDouble("minDistance")?.takeIf { it < 200.0 }
+        } else null
+        val newDistance = (rawBranchDist ?: rawLegacyDist)?.toFloat()?.coerceIn(10f, 100f)
+
+        var changed = false
+        if (rawInterval != null && rawInterval >= 10000L && rawInterval != trackingIntervalMs) {
+            trackingIntervalMs = rawInterval
+            changed = true
+        }
+        if (newDistance != null && newDistance != trackingMinDistance) {
+            trackingMinDistance = newDistance
+            changed = true
+        }
+
+        if (changed) {
+            Log.d("TrackingService", "Silent config sync ($courierBranchKey): $trackingIntervalMs ms, $trackingMinDistance m")
+            startLocationUpdates()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+
+        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+        if (currentUid != null) {
+            FirebaseFirestore.getInstance().collection("users").document(currentUid).get()
+                .addOnSuccessListener { userDoc ->
+                    val branchRaw = userDoc?.getString("branchId")
+                    val resolved = normalizeBranchKey(branchRaw)
+                    if (resolved != courierBranchKey) {
+                        courierBranchKey = resolved
+                        applyRemoteTrackingConfig(lastTrackingConfigSnapshot)
+                    }
+                }
+        }
         
-        // Listen for remote settings silently (tanpa menampilkan notifikasi radius ke kurir)
+        // Listen for remote settings silently (isolated per branch)
         FirebaseFirestore.getInstance().collection("config").document("tracking")
             .addSnapshotListener { snapshot, _ ->
-                val newInterval = snapshot?.getLong("intervalMs")
-                val newDistance = snapshot?.getDouble("minDistance")?.toFloat()
-                
-                var changed = false
-                if (newInterval != null && newInterval >= 10000L && newInterval != trackingIntervalMs) {
-                    trackingIntervalMs = newInterval
-                    changed = true
-                }
-                if (newDistance != null && newDistance >= 10f && newDistance != trackingMinDistance) {
-                    trackingMinDistance = newDistance
-                    changed = true
-                }
-
-                if (changed) {
-                    Log.d("TrackingService", "Silent config sync: $trackingIntervalMs ms, $trackingMinDistance m")
-                    startLocationUpdates()
-                }
+                lastTrackingConfigSnapshot = snapshot
+                applyRemoteTrackingConfig(snapshot)
             }
 
         locationCallback = object : LocationCallback() {
@@ -105,19 +152,35 @@ class TrackingService : Service() {
         Log.d("TrackingService", "Telemetry sent: $courierLocation")
     }
 
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
     @SuppressLint("MissingPermission")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!hasLocationPermission()) {
+            Log.w("TrackingService", "Location permission missing; stopping TrackingService.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, "tracking_channel")
-            .setContentTitle("KurirKita Aktif")
+            .setContentTitle("Traffic Well Aktif")
             .setContentText("Sedang melacak lokasi perjalanan...")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .build()
 
-        startForeground(1, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } else {
+            startForeground(1, notification)
+        }
         startLocationUpdates()
-        
+
         return START_STICKY
     }
 

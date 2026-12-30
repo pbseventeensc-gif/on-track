@@ -1262,6 +1262,7 @@ function switchBranchFilter(branchVal) {
     if (typeof renderRecentShipments === 'function') renderRecentShipments();
     if (typeof renderMonitorUI === 'function') renderMonitorUI();
     if (typeof updateMapMarkers === 'function') updateMapMarkers();
+    if (!window.focusedDriverId && typeof window.focusMapOnBranch === 'function') window.focusMapOnBranch(branchVal);
     if (typeof loadChatList === 'function') loadChatList();
     if (typeof renderKPIView === 'function') renderKPIView();
     if (typeof renderManageCouriersList === 'function') renderManageCouriersList();
@@ -1480,6 +1481,46 @@ if (typeof document !== 'undefined') {
     }
 }
 
+function getCourierBranchId(courierUidOrName) {
+    if (!courierUidOrName) return 'pusat';
+    const key = String(courierUidOrName).trim();
+    const keyLower = key.toLowerCase();
+
+    let courierObj = (typeof registeredUsersObjects !== 'undefined' && registeredUsersObjects) ? registeredUsersObjects[key] : null;
+    if (!courierObj && typeof registeredUsers !== 'undefined' && registeredUsers) {
+        const foundUid = Object.keys(registeredUsers).find(k => String(registeredUsers[k] || '').toLowerCase() === keyLower);
+        if (foundUid && registeredUsersObjects) courierObj = registeredUsersObjects[foundUid];
+    }
+
+    const masterMatch = (typeof MASTER_COURIERS !== 'undefined' && Array.isArray(MASTER_COURIERS))
+        ? MASTER_COURIERS.find(c =>
+            c.defaultUid === key ||
+            c.canonicalId === keyLower ||
+            String(c.displayName || '').toLowerCase() === keyLower ||
+            (Array.isArray(c.matchTokens) && c.matchTokens.includes(keyLower))
+        )
+        : null;
+
+    const rawBranch = (courierObj && courierObj.branchId) || (masterMatch && masterMatch.branchId) || 'pusat';
+    return (typeof normalizeAppBranchId === 'function')
+        ? normalizeAppBranchId(rawBranch, 'pusat')
+        : (String(rawBranch || 'pusat').toLowerCase().trim() || 'pusat');
+}
+window.getCourierBranchId = getCourierBranchId;
+
+function getCourierGpsOnlineWindowMs(courierUidOrName) {
+    const DEFAULT_WINDOW_MS = 5 * 60 * 1000;
+    const branchKey = getCourierBranchId(courierUidOrName);
+    const doc = (typeof window !== 'undefined' && window._lastTrackingConfigDoc) ? window._lastTrackingConfigDoc : {};
+    const branchCfg = (typeof resolveBranchTrackingConfig === 'function') ? resolveBranchTrackingConfig(doc, branchKey) : {};
+    const intervalMs = Number(branchCfg?.intervalMs);
+    if (Number.isFinite(intervalMs) && intervalMs > 0) {
+        return Math.max(DEFAULT_WINDOW_MS, intervalMs + 2 * 60 * 1000);
+    }
+    return DEFAULT_WINDOW_MS;
+}
+window.getCourierGpsOnlineWindowMs = getCourierGpsOnlineWindowMs;
+
 function isCourierOnline(id) {
     const data = currentOnlineCouriers[id];
     if (!data || typeof data.lat === 'undefined' || typeof data.lng === 'undefined') return false;
@@ -1511,7 +1552,10 @@ function isCourierOnline(id) {
     }
 
     if (!lastMs) return true;
-    return (Date.now() - lastMs) < 5 * 60 * 1000;
+    const onlineWindowMs = (typeof getCourierGpsOnlineWindowMs === 'function')
+        ? getCourierGpsOnlineWindowMs(id)
+        : (5 * 60 * 1000);
+    return (Date.now() - lastMs) < onlineWindowMs;
 }
 
 function showToast(msg) {
@@ -8136,19 +8180,19 @@ function applyTrackingConfigToForm(data) {
     if (cfgIntervalEl) {
         if (branchData.intervalMs) {
             const mins = Math.round(branchData.intervalMs / (60 * 1000));
-            cfgIntervalEl.value = mins > 0 ? mins : 30;
+            cfgIntervalEl.value = mins > 0 ? mins : 1;
         } else {
-            cfgIntervalEl.value = 30;
+            cfgIntervalEl.value = 1;
         }
     }
 
     if (cfgGeofenceEl) {
-        if (branchData.geofenceRadius || branchData.minDistance) {
-            const val = parseFloat(branchData.geofenceRadius || branchData.minDistance);
-            cfgGeofenceEl.value = val >= 200 ? val : 200;
-        } else {
-            cfgGeofenceEl.value = 200;
-        }
+        const rawGeo = parseFloat(branchData.geofenceRadius);
+        const legacyDist = parseFloat(branchData.minDistance);
+        const val = (Number.isFinite(rawGeo) && rawGeo >= 200)
+            ? rawGeo
+            : ((Number.isFinite(legacyDist) && legacyDist >= 200) ? legacyDist : 200);
+        cfgGeofenceEl.value = val;
     }
 
     const viewSettings = document.getElementById('view-settings');
@@ -8181,6 +8225,8 @@ function initTrackingConfigListener() {
 
     activeDb.collection('config').doc('tracking').onSnapshot(snap => {
         applyTrackingConfigToForm(snap?.data() || {});
+        if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
+        if (typeof refreshAllMonitorData === 'function') refreshAllMonitorData({ telemetryOnly: true });
     }, err => {
         console.warn("Config listener error:", err);
     });
@@ -8194,10 +8240,10 @@ async function updateConfig() {
     const minsInput = document.getElementById('cfg-interval');
     const geofenceInput = document.getElementById('cfg-geofence');
 
-    let mins = parseFloat(minsInput?.value || "30");
+    let mins = parseFloat(minsInput?.value || "1");
     let geofence = parseFloat(geofenceInput?.value || "200");
 
-    if (isNaN(mins) || mins < 1) mins = 30;
+    if (isNaN(mins) || mins < 1) mins = 1;
     if (isNaN(geofence) || geofence < 200) {
         geofence = 200;
     }
@@ -8212,18 +8258,19 @@ async function updateConfig() {
     const branchPayload = {
         intervalMs: intervalMs,
         geofenceRadius: geofence,
-        minDistance: geofence,
+        trackingMinDistance: 20,
         updatedAt: updatedAt
     };
 
     try {
-        // Pusat also writes legacy top-level fields for backward compatibility;
+        // Pusat also writes legacy top-level fields for backward compatibility (with minDistance decoupled at 20m);
         // non-Pusat branches ONLY write under branches.<branchKey> so they never affect Pusat or other branches.
         const writeDoc = (branchKey === 'pusat')
             ? {
                 intervalMs: intervalMs,
                 geofenceRadius: geofence,
-                minDistance: geofence,
+                trackingMinDistance: 20,
+                minDistance: 20,
                 updatedAt: updatedAt,
                 branches: { pusat: branchPayload }
             }
@@ -8241,12 +8288,14 @@ async function updateConfig() {
 window.updateConfig = updateConfig;
 
 async function resetConfigToDefault() {
-    if (!confirm("Atur ulang konfigurasi ke Default (30 Menit & 200 Meter)?")) return;
+    const branchKey = getTrackingConfigBranchScope();
+    const branchLabel = getTrackingConfigBranchLabel(branchKey);
+    if (!confirm(`Atur ulang konfigurasi Cabang ${branchLabel} ke Default (1 Menit Realtime & 200 Meter)?`)) return;
 
     const cfgIntervalEl = document.getElementById('cfg-interval');
     const cfgGeofenceEl = document.getElementById('cfg-geofence');
 
-    if (cfgIntervalEl) cfgIntervalEl.value = 30;
+    if (cfgIntervalEl) cfgIntervalEl.value = 1;
     if (cfgGeofenceEl) cfgGeofenceEl.value = 200;
 
     await updateConfig();

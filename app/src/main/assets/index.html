@@ -3188,16 +3188,17 @@
                         <div class="border rounded-4 p-4 bg-white shadow-sm">
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <h6 class="fw-semibold m-0"><i class="bi bi-gear-fill me-2 text-primary"></i>System Configuration</h6>
-                                <button class="btn btn-sm btn-light border extra-small fw-normal" style="border-radius: 8px;" onclick="resetConfigToDefault()" title="Atur Ulang ke Default (30 Menit / 200m)">
+                                <button class="btn btn-sm btn-light border extra-small fw-normal" style="border-radius: 8px;" onclick="resetConfigToDefault()" title="Atur Ulang ke Default (1 Menit / 200m)">
                                     <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Default
                                 </button>
                             </div>
                             <div class="mb-4">
                                 <label class="extra-small fw-semibold text-muted text-uppercase mb-2 d-block">SYNC INTERVAL (MINUTES)</label>
                                 <div class="input-group">
-                                    <input type="number" id="cfg-interval" class="form-control border fw-normal" value="30" min="1" style="border-radius: 10px 0 0 10px;">
+                                    <input type="number" id="cfg-interval" class="form-control border fw-normal" value="1" min="1" style="border-radius: 10px 0 0 10px;">
                                     <span class="input-group-text bg-light text-muted extra-small fw-normal border-start-0" style="border-radius: 0 10px 10px 0;">Menit</span>
                                 </div>
+                                <small class="text-muted d-block mt-1" style="font-size:0.7rem;">Berlaku khusus cabang aktif (tidak menimpa cabang lain/Pusat). Mengatur interval kirim GPS &amp; batas indikator online.</small>
                             </div>
                             <div class="mb-4">
                                 <label class="extra-small fw-semibold text-muted text-uppercase mb-2 d-block">GEOFENCE RADIUS (METERS) — MINIMAL 200 METER</label>
@@ -3205,6 +3206,7 @@
                                     <input type="number" id="cfg-geofence" class="form-control border fw-normal" value="200" min="200" step="10" onblur="if(this.value !== '' && parseFloat(this.value) < 200) this.value = 200" style="border-radius: 10px 0 0 10px;">
                                     <span class="input-group-text bg-light text-muted extra-small fw-normal border-start-0" style="border-radius: 0 10px 10px 0;">Meter</span>
                                 </div>
+                                <small class="text-muted d-block mt-1" style="font-size:0.7rem;">Khusus radius validasi foto bukti kurir (terpisah dari jarak gerak tracking GPS 20m).</small>
                             </div>
                             <button class="btn btn-dark w-100 py-2.5 fw-bold" style="border-radius:12px" onclick="updateConfig()">SAVE CHANGES</button>
                         </div>
@@ -4296,12 +4298,12 @@
 <script src="js/destination_search.js?v=20261114.1"></script>
 <script src="/js/kawan_lama_scope.js?v=20261208.2"></script>
 <script src="/js/pasar_minggu_scope.js?v=20261218.1"></script>
-<script src="/js/maps.js?v=20261230.1"></script>
+<script src="/js/maps.js?v=20261230.2"></script>
 <script src="js/fleet_service.js?v=20261216.1"></script>
 <script src="/js/fleet_vehicles.js?v=20261229.2"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261230.1"></script>
+<script src="/js/app.js?v=20261230.2"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>

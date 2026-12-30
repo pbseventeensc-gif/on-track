@@ -143,10 +143,39 @@ function addMapTileLayer(targetMap) {
     }
 }
 
+const BRANCH_MAP_VIEWS = {
+    cikokol: { coords: [-6.205, 106.635], zoom: 12 },
+    pasar_minggu: { coords: [-6.285, 106.845], zoom: 12 },
+    pusat: { coords: [-6.2088, 106.8456], zoom: 12 },
+    all: { coords: [-6.2088, 106.8456], zoom: 11 }
+};
+
+function getBranchMapView(branchId) {
+    const raw = String(branchId || '').toLowerCase().trim();
+    const compact = raw.replace(/[\s_-]+/g, '');
+    if (compact === 'cikokol') return BRANCH_MAP_VIEWS.cikokol;
+    if (compact === 'pasarminggu' || compact === 'pasming') return BRANCH_MAP_VIEWS.pasar_minggu;
+    if (compact === 'all' || compact === 'semua') return BRANCH_MAP_VIEWS.all;
+    return BRANCH_MAP_VIEWS.pusat;
+}
+window.getBranchMapView = getBranchMapView;
+
+function focusMapOnBranch(branchId) {
+    const view = getBranchMapView(branchId !== undefined ? branchId : (typeof getActiveBranchId === 'function' ? getActiveBranchId() : 'pusat'));
+    if (window.map && typeof window.map.setView === 'function') {
+        window.map.setView(view.coords, view.zoom);
+    }
+    if (window.mapMonitor && typeof window.mapMonitor.setView === 'function') {
+        window.mapMonitor.setView(view.coords, view.zoom);
+    }
+}
+window.focusMapOnBranch = focusMapOnBranch;
+
 function initMaps() {
     if (typeof L === 'undefined') return;
     ensureMapLayers();
     const jabodetabekMaxBounds = getJabodetabekMaxBounds();
+    const initialView = getBranchMapView(typeof getActiveBranchId === 'function' ? getActiveBranchId() : 'pusat');
 
     try {
         const elMap = document.getElementById('map');
@@ -157,7 +186,7 @@ function initMaps() {
                 maxBounds: jabodetabekMaxBounds,
                 maxBoundsViscosity: 1.0,
                 minZoom: 9
-            }).setView([-6.2088, 106.8456], 12);
+            }).setView(initialView.coords, initialView.zoom);
             L.control.zoom({ position: 'bottomright' }).addTo(map);
             addMapTileLayer(map);
             if (tripMarkersLayer) tripMarkersLayer.addTo(map);
@@ -172,7 +201,7 @@ function initMaps() {
                 maxBounds: jabodetabekMaxBounds,
                 maxBoundsViscosity: 1.0,
                 minZoom: 9
-            }).setView([-6.2088, 106.8456], 12);
+            }).setView(initialView.coords, initialView.zoom);
             L.control.zoom({ position: 'bottomright' }).addTo(mapMonitor);
             addMapTileLayer(mapMonitor);
             if (monitorMarkersLayer) monitorMarkersLayer.addTo(mapMonitor);
@@ -260,12 +289,14 @@ function getStopTimestampMs(dest, trip) {
     return 0;
 }
 
-function formatCourierGpsAgeLabel(ts, nowMs = Date.now()) {
+function formatCourierGpsAgeLabel(ts, nowMs = Date.now(), staleMs = 5 * 60 * 1000) {
     if (!ts) {
         return { isStale: false, isOnline: true, ageText: '', statusText: 'LIVE GPS ON-TRACK' };
     }
     const diffMs = Math.max(0, nowMs - ts);
-    const STALE_MS = 5 * 60 * 1000;
+    const STALE_MS = (Number.isFinite(Number(staleMs)) && Number(staleMs) > 0)
+        ? Number(staleMs)
+        : (5 * 60 * 1000);
     const mins = Math.floor(diffMs / 60000);
 
     if (diffMs < STALE_MS) {
@@ -378,7 +409,8 @@ function resetDriverFocus() {
 
     const targetMap = getActiveTrackingMap();
     if (targetMap) {
-        targetMap.setView([-6.2088, 106.8456], 12);
+        const view = getBranchMapView(typeof getActiveBranchId === 'function' ? getActiveBranchId() : 'pusat');
+        targetMap.setView(view.coords, view.zoom);
     }
 
     updateMapMarkers();
@@ -548,7 +580,10 @@ function updateMapMarkers(filter = "") {
             const color = window.getCourierColor(id, name);
             const pos = [parseFloat(c.lat), parseFloat(c.lng)];
             const livePhotoUrl = (typeof window.getCourierPhoto === 'function') ? window.getCourierPhoto(id, name) : null;
-            const rawGpsState = formatCourierGpsAgeLabel(ts, nowMs);
+            const staleMs = (typeof window.getCourierGpsOnlineWindowMs === 'function')
+                ? window.getCourierGpsOnlineWindowMs(id)
+                : (5 * 60 * 1000);
+            const rawGpsState = formatCourierGpsAgeLabel(ts, nowMs, staleMs);
             const gpsState = fromTripFallback
                 ? {
                     isStale: true,
