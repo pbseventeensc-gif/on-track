@@ -24,6 +24,8 @@
     function canReload() {
         if(document.hidden)return false;
         if(root.__wtrackAuthRestoring)return false;
+        if((Number(root.__wtrackFilePickerActiveUntil)||0)>Date.now())return false;
+        if(typeof root.__wtrackHasActiveProofDraft==='function'&&root.__wtrackHasActiveProofDraft())return false;
         if(root.FleetService?.hasUnsavedDraft())return false;
         if(document.querySelector('.modal.show, dialog[open]'))return false;
         if(!onSafeScreen())return false;

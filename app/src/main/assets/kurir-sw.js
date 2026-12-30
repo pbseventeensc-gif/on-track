@@ -1,5 +1,5 @@
 /* Network-first offline shell cache for Kurir PWA & APK WebView on the same HTTPS origin. */
-const CACHE_NAME = 'wtrack-kurir-shell-v3';
+const CACHE_NAME = 'wtrack-kurir-shell-v4';
 
 const COURIER_HTML_PATHS = new Set([
     '/kurir',
@@ -61,15 +61,26 @@ function isImmutableCdnUrl(href) {
 
 async function networkFirst(request, { isHtml = false } = {}) {
     const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: isHtml });
     try {
-        const fetchRequest = isHtml ? new Request(request, { cache: 'no-cache' }) : request;
-        const response = await fetch(fetchRequest);
-        if (response && response.ok && response.type === 'basic') {
-            cache.put(request, response.clone()).catch(() => {});
+        let fetchRequest = isHtml ? new Request(request, { cache: 'no-cache' }) : request;
+        let timer = null;
+        let controller = null;
+        if (isHtml && cached && typeof AbortController !== 'undefined') {
+            controller = new AbortController();
+            fetchRequest = new Request(fetchRequest, { signal: controller.signal });
+            timer = setTimeout(() => { try { controller.abort(); } catch (_) {} }, 2500);
         }
-        return response;
+        try {
+            const response = await fetch(fetchRequest);
+            if (response && response.ok && response.type === 'basic') {
+                cache.put(request, response.clone()).catch(() => {});
+            }
+            return response;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
     } catch (_) {
-        const cached = await cache.match(request, { ignoreSearch: isHtml });
         if (cached) return cached;
         if (isHtml) {
             const fallback = await cache.match('/kurir.html', { ignoreSearch: true })
