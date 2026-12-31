@@ -32,7 +32,7 @@ window.getCourierColor = function(id, optName = '') {
     // Kurir (12 Personil)
     if (checkStr.includes('ahmad')) return '#2563EB'; // Royal Blue
     if (checkStr.includes('beto')) return '#0D9488'; // Teal
-    if (checkStr.includes('eri')) return '#16A34A'; // Green
+    if (/(?:^|[^a-z0-9])eri(?:$|[^a-z0-9]|motor|driver|@)/i.test(checkStr)) return '#16A34A'; // Green
     if (checkStr.includes('irfan')) return '#D97706'; // Amber
     if (checkStr.includes('baihaqi') || checkStr.includes('baikaqi') || checkStr.includes('bayhaqi') || checkStr.includes('xonh')) return '#9333EA'; // Purple
     if (checkStr.includes('haris')) return '#DB2777'; // Pink
@@ -53,6 +53,7 @@ window.getCourierColor = function(id, optName = '') {
     if (checkStr.includes('iwan')) return '#65A30D'; // Lime
     if (checkStr.includes('agung')) return '#0369A1'; // Ocean Blue
     if (checkStr.includes('husen') || checkStr.includes('juhu')) return '#B45309'; // Warm Bronze
+    if (checkStr.includes('heri') || checkStr.includes('bbpxn')) return '#1D4ED8'; // Cobalt Blue
 
     // High contrast deterministic palette fallback
     const fallbackPalette = [

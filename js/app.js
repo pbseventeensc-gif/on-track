@@ -1383,7 +1383,7 @@ function getCourierColor(id, optName = '') {
     const checkStr = (String(optName || '') + ' ' + String(id || '')).toLowerCase();
     if (checkStr.includes('ahmad')) return '#2563EB';
     if (checkStr.includes('beto')) return '#0D9488';
-    if (checkStr.includes('eri')) return '#16A34A';
+    if (/(?:^|[^a-z0-9])eri(?:$|[^a-z0-9]|motor|driver|@)/i.test(checkStr)) return '#16A34A';
     if (checkStr.includes('irfan')) return '#D97706';
     if (checkStr.includes('baihaqi') || checkStr.includes('baikaqi') || checkStr.includes('bayhaqi')) return '#9333EA';
     if (checkStr.includes('haris')) return '#DB2777';
@@ -1401,6 +1401,7 @@ function getCourierColor(id, optName = '') {
     if (checkStr.includes('iwan')) return '#65A30D';
     if (checkStr.includes('agung')) return '#0369A1';
     if (checkStr.includes('husen')) return '#B45309';
+    if (checkStr.includes('heri') || checkStr.includes('bbpxn')) return '#1D4ED8';
 
     const colors = ['#2563EB', '#0D9488', '#16A34A', '#D97706', '#9333EA', '#DB2777', '#0284C7', '#EA580C', '#4F46E5', '#059669', '#C026D3', '#E11D48', '#7C3AED', '#0891B2', '#D946EF', '#CA8A04', '#475569', '#DC2626', '#65A30D', '#0369A1', '#B45309'];
     let hash = 0;
@@ -5268,15 +5269,28 @@ window.setMonitorCategoryTab = function(tab) {
 };
 
 function getPersonilCategory(cId, cName) {
+    const normalized = typeof normalizeCourierIdentity === 'function'
+        ? normalizeCourierIdentity(cId, cName)
+        : null;
+    if (normalized && (normalized.isMaster || normalized.role === 'driver' || normalized.vehicleType === 'mobil')) {
+        return (normalized.role === 'driver' || normalized.vehicleType === 'mobil') ? 'driver' : 'kurir';
+    }
+
     const checkStr = (String(cName || '') + ' ' + String(cId || '')).toLowerCase();
+    const matchesToken = tok => {
+        if (tok.length <= 4) {
+            const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp('(?:^|[^a-z0-9])' + escaped + '(?:$|[^a-z0-9]|motor|driver|@)', 'i').test(checkStr);
+        }
+        return checkStr.includes(tok);
+    };
+    const driverTokens = ['rizki', 'soleh', 'romi', 'firdaus', 'alan', 'yakub', 'iwan', 'agung', 'husen', 'juhu', 'yusuf', 'heri', 'herialviano', 'arihermansyah', 'ari_hermansyah'];
     const kurirTokens = ['ahmad', 'beto', 'eri', 'irfan', 'baihaqi', 'baikaqi', 'bayhaqi', 'haris', 'umar', 'noval', 'jay', 'ferdi', 'jagat', 'jagad', 'pbseventeensc'];
-    const driverTokens = ['rizki', 'soleh', 'romi', 'firdaus', 'alan', 'yakub', 'iwan', 'agung', 'husen', 'juhu'];
 
-    if (driverTokens.some(d => checkStr.includes(d))) return 'driver';
-    if (kurirTokens.some(k => checkStr.includes(k))) return 'kurir';
+    if (driverTokens.some(matchesToken)) return 'driver';
+    if (kurirTokens.some(matchesToken)) return 'kurir';
 
-    const normalized = normalizeCourierIdentity(cId, cName);
-    return normalized.vehicleType === 'mobil' ? 'driver' : 'kurir';
+    return normalized && normalized.vehicleType === 'mobil' ? 'driver' : 'kurir';
 }
 
 function monitorDayKey(date = new Date()) {
