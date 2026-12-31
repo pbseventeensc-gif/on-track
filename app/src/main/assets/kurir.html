@@ -1991,11 +1991,11 @@
         { canonicalId: 'danang', displayName: 'Danang', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: '7RMaTApPjWTPVKpSToYtWARQeor2', avatar: 'https://ui-avatars.com/api/?name=Danang&background=FF471D&color=fff', tokens: ['danang', '7rmatappjwtpvkpstoytwarqeor2'] },
 
         // Kurir & Driver Cabang Pasar Minggu (9 Personil)
-        { canonicalId: 'reizky', displayName: 'Reizky', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'wDg4SHuLaXSMzJ21rr9OdH5JnVs2', avatar: 'https://ui-avatars.com/api/?name=Reizky&background=FF471D&color=fff', tokens: ['reizky', 'wdg4shulaxsmzj21rr9odh5jnvs2'] },
+        { canonicalId: 'reizky', displayName: 'Reizky', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'wDg4SHuLaXSMzJ21rr9OdH5JnVs2', avatar: 'assets/couriers/Reizky.jpeg', tokens: ['reizky', 'wdg4shulaxsmzj21rr9odh5jnvs2'] },
         { canonicalId: 'gunawan', displayName: 'Gunawan', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'GiTRB56t5Gd6tsavKWQ7fdRaBN83', avatar: 'https://ui-avatars.com/api/?name=Gunawan&background=FF471D&color=fff', tokens: ['gunawan', 'gitrb56t5gd6tsavkwq7fdrabn83'] },
         { canonicalId: 'rizaque', displayName: 'Rizaque', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'wInvjQrUXgcuvXO2gGxyy9EB6Du2', avatar: 'https://ui-avatars.com/api/?name=Rizaque&background=FF471D&color=fff', tokens: ['rizaque', 'winvjqruxgcuvxo2ggxyy9eb6du2'] },
         { canonicalId: 'athori', displayName: 'Athori', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'orS9eYipFvhkcaSSaPlEVSljHEP2', avatar: 'https://ui-avatars.com/api/?name=Athori&background=FF471D&color=fff', tokens: ['athori', 'ors9eyipfvhkcassaplevsljhep2'] },
-        { canonicalId: 'ari_hermansyah', displayName: 'Ari', role: 'Driver Mobil', vehicleType: 'mobil', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'VcYmCn9W98c16hFYGzoWtLJAdtj1', avatar: 'https://ui-avatars.com/api/?name=Ari&background=2563EB&color=fff', tokens: ['arihermansyah', 'vcymcn9w98c16hfygzowtljadtj1'] },
+        { canonicalId: 'ari_hermansyah', displayName: 'Ari', role: 'Driver Mobil', vehicleType: 'mobil', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'VcYmCn9W98c16hFYGzoWtLJAdtj1', avatar: 'assets/couriers/AriHermansyah.jpeg', tokens: ['arihermansyah', 'ari hermansyah', 'ari_hermansyah', 'vcymcn9w98c16hfygzowtljadtj1'] },
         { canonicalId: 'sembada', displayName: 'Sembada', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'tukar_faktur', defaultUid: 'GYmfcijW88T6UYHieMNqZPPss7A2', avatar: 'https://ui-avatars.com/api/?name=Sembada&background=7C3AED&color=fff', tokens: ['sembada', 'sembadafaktur3', 'gymfcijw88t6uyhiemnqzppss7a2'] },
         { canonicalId: 'azriel', displayName: 'Azriel', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'tukar_faktur', defaultUid: 'bwzVhAkVZ2QVuj42CJ0mrnotGxB3', avatar: 'https://ui-avatars.com/api/?name=Azriel&background=7C3AED&color=fff', tokens: ['azriel', 'azrielfaktur2', 'bwzvhakvz2qvuj42cj0mrnotgxb3'] },
         { canonicalId: 'tirto', displayName: 'Tirto', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'tukar_faktur', defaultUid: 'maV6HO110UYF0hiLF9K0Qadjjdw1', avatar: 'https://ui-avatars.com/api/?name=Tirto&background=7C3AED&color=fff', tokens: ['tirto', 'tirtofaktur4', 'mav6ho110uyf0hilf9k0qadjjdw1'] },
@@ -2101,7 +2101,7 @@
             canonicalId: emailPrefix || 'kurir',
             name: fallbackName,
             email: cleanInput,
-            avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=FF471D&color=fff`,
+            avatar: isAriHermansyah ? 'assets/couriers/AriHermansyah.jpeg' : `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=FF471D&color=fff`,
             role: isAriHermansyah ? 'Driver Mobil' : 'Kurir Motor',
             vehicleType: isAriHermansyah ? 'mobil' : 'motor',
             ...(isAriHermansyah ? { branchId: 'pasar_minggu' } : {})
@@ -6562,7 +6562,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="8114725df1fd7c40"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="d9bd1a5e134bce54"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {

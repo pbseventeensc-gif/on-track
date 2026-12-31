@@ -623,6 +623,13 @@ const COURIER_PHOTO_MAP = {
     'yakub': '/assets/couriers/Yakub.jpeg',
     'iwan': 'https://ui-avatars.com/api/?name=Iwan&background=65A30D&color=fff&bold=true',
     'heri': 'https://ui-avatars.com/api/?name=Heri+Alviano&background=2563EB&color=fff&bold=true',
+    'ari_hermansyah': '/assets/couriers/AriHermansyah.jpeg',
+    'arihermansyah': '/assets/couriers/AriHermansyah.jpeg',
+    'ari hermansyah': '/assets/couriers/AriHermansyah.jpeg',
+    'ari': '/assets/couriers/AriHermansyah.jpeg',
+    'vcymcn9w98c16hfygzowtljadtj1': '/assets/couriers/AriHermansyah.jpeg',
+    'reizky': '/assets/couriers/Reizky.jpeg',
+    'wdg4shulaxsmzj21rr9odh5jnvs2': '/assets/couriers/Reizky.jpeg',
 };
 
 function isEvenPlate(plate) {
