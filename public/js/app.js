@@ -630,6 +630,8 @@ const COURIER_PHOTO_MAP = {
     'vcymcn9w98c16hfygzowtljadtj1': '/assets/couriers/AriHermansyah.jpeg',
     'reizky': '/assets/couriers/Reizky.jpeg',
     'wdg4shulaxsmzj21rr9odh5jnvs2': '/assets/couriers/Reizky.jpeg',
+    'danang': '/assets/couriers/Danang.jpeg',
+    '7rmatappjwtpvkpstoytwarqeor2': '/assets/couriers/Danang.jpeg',
 };
 
 function isEvenPlate(plate) {
@@ -642,11 +644,67 @@ function isEvenPlate(plate) {
 window.isEvenPlate = isEvenPlate;
 window.COURIER_PHOTO_MAP = COURIER_PHOTO_MAP;
 
+function isValidCourierPhotoUrl(url) {
+    if (typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.includes('ui-avatars.com')) return false;
+    return /^(?:data:image\/|https?:\/\/|\/?assets\/)/i.test(trimmed);
+}
+window.isValidCourierPhotoUrl = isValidCourierPhotoUrl;
+
+function getCustomCourierPhoto(cId, cName, norm) {
+    if (typeof registeredUsersObjects === 'undefined' || !registeredUsersObjects) return null;
+    const candidates = [
+        norm?.uid,
+        cId,
+        String(cId || '').toLowerCase(),
+        norm?.canonicalId,
+        String(cName || '').toLowerCase(),
+        String(norm?.displayName || '').toLowerCase()
+    ].filter(Boolean);
+
+    for (const key of candidates) {
+        const u = registeredUsersObjects[key];
+        if (!u) continue;
+        if (isValidCourierPhotoUrl(u.photoUrl)) return u.photoUrl.trim();
+        if (typeof u.avatar === 'string' && u.avatar.trim().startsWith('data:image/')) return u.avatar.trim();
+    }
+
+    const targetUid = String(norm?.uid || cId || '').trim();
+    if (targetUid) {
+        const values = Object.values(registeredUsersObjects);
+        for (let i = 0; i < values.length; i++) {
+            const u = values[i];
+            if (!u || u.userId !== targetUid) continue;
+            if (isValidCourierPhotoUrl(u.photoUrl)) return u.photoUrl.trim();
+            if (typeof u.avatar === 'string' && u.avatar.trim().startsWith('data:image/')) return u.avatar.trim();
+        }
+    }
+    return null;
+}
+window.getCustomCourierPhoto = getCustomCourierPhoto;
+
+function canManageCourierPhotos(roleArg, branchArg, uidArg, emailArg) {
+    const r = String(roleArg !== undefined ? roleArg : (typeof currentUserRole !== 'undefined' ? currentUserRole : (window.currentUserRole || ''))).toLowerCase().trim();
+    const b = branchArg !== undefined ? branchArg : (typeof currentUserBranchId !== 'undefined' ? currentUserBranchId : (window.currentUserBranchId || ''));
+    const uid = uidArg !== undefined ? uidArg : (typeof currentUserUid !== 'undefined' ? currentUserUid : (window.currentUserUid || ''));
+    const em = emailArg !== undefined ? emailArg : (typeof getCurrentUserEmail === 'function' ? getCurrentUserEmail() : '');
+    if (typeof isPasarMingguAdmin === 'function' && isPasarMingguAdmin(r, b)) return false;
+    if (typeof isCikokolAdmin === 'function' && isCikokolAdmin(r, b, uid, em)) return false;
+    if (typeof isKawanLamaUser === 'function' && isKawanLamaUser(r)) return false;
+    if (typeof isPurchasingUser === 'function' && isPurchasingUser(r, uid)) return false;
+    return r === 'super_admin' || r === 'superadmin';
+}
+window.canManageCourierPhotos = canManageCourierPhotos;
+
 function getCourierPhoto(cId, cName) {
     if (!cId && !cName) return null;
     const norm = (typeof normalizeCourierIdentity === 'function') 
         ? normalizeCourierIdentity(cId, cName) 
         : { canonicalId: (cId || '').toLowerCase(), displayName: cName || cId };
+
+    const customPhoto = getCustomCourierPhoto(cId, cName, norm);
+    if (customPhoto) return customPhoto;
 
     const canon = norm.canonicalId || (cId || '').toLowerCase();
     if (COURIER_PHOTO_MAP[canon]) return COURIER_PHOTO_MAP[canon];
@@ -3959,6 +4017,7 @@ function initUsersSnapshot() {
         if(document.getElementById('view-chat') && document.getElementById('view-chat').classList.contains('active')) loadChatList();
         refreshAllMonitorData();
         if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
+        if (typeof window.renderFleetVehicles === 'function') window.renderFleetVehicles();
     });
 }
 initUsersSnapshot();
@@ -3969,14 +4028,40 @@ function renderManageCouriersList() {
     container.innerHTML = '';
     checkAccountDeletionPermission();
 
+    const allowPhotoUpload = canManageCourierPhotos();
+    const subtitleEl = document.getElementById('manage-couriers-subtitle');
+    if (subtitleEl) {
+        subtitleEl.textContent = allowPhotoUpload
+            ? 'Upload/ganti foto profil armada (khusus Superadmin Pusat), ubah nama, atau hapus akun kurir dan driver.'
+            : 'Ubah nama atau hapus akun kurir dan driver. Riwayat pengiriman tetap disimpan.';
+    }
+
+    const searchQuery = String(document.getElementById('manage-couriers-search')?.value || '').trim().toLowerCase();
     const activeBranch = (typeof getActiveBranchId === 'function') ? getActiveBranchId() : 'all';
+    const branchLabelOf = (b) => {
+        const normB = normalizeAppBranchId(b, 'pusat');
+        if (normB === 'pasar_minggu') return 'Pasar Minggu';
+        if (normB === 'cikokol') return 'Cikokol';
+        return 'Pusat';
+    };
+
     const sortedCouriers = MASTER_COURIERS
         .filter(c => {
             if (!activeBranch || activeBranch === 'all') return true;
             if (typeof isCourierInActiveBranch === 'function') return isCourierInActiveBranch(c.defaultUid);
             return normalizeAppBranchId(c.branchId, 'pusat') === activeBranch;
         })
+        .filter(c => {
+            if (!searchQuery) return true;
+            const hay = `${c.displayName} ${c.canonicalId} ${branchLabelOf(c.branchId)}`.toLowerCase();
+            return hay.includes(searchQuery);
+        })
         .sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
+
+    if (sortedCouriers.length === 0) {
+        container.innerHTML = '<p class="text-center py-3 text-muted extra-small">Tidak ada kurir/driver yang cocok dengan pencarian.</p>';
+        return;
+    }
 
     sortedCouriers.forEach(c => {
         const id = c.defaultUid;
@@ -3989,17 +4074,29 @@ function renderManageCouriersList() {
             : (c.role === 'driver'
                 ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size:0.65rem;">Driver Mobil</span>'
                 : '<span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-0.5" style="font-size:0.65rem;">Kurir Motor</span>');
+        const branchBadge = (!activeBranch || activeBranch === 'all')
+            ? `<span class="badge bg-white text-secondary border px-1.5 py-0.5" style="font-size:0.6rem;">${escapeCourierText(branchLabelOf(c.branchId))}</span>`
+            : '';
+        const hasCustomPhoto = allowPhotoUpload && !!getCustomCourierPhoto(id, name, { uid: id, canonicalId: c.canonicalId, displayName: name });
+        const photoButtonsHtml = allowPhotoUpload
+            ? `
+                <button type="button" class="wtrack-action-icon is-edit" data-id="${id}" data-name="${escapeCourierText(name)}" onclick="triggerCourierPhotoUpload(this.dataset.id, this.dataset.name)" title="Upload / Ganti Foto Profil" aria-label="Upload Foto Profil">
+                    <i class="bi bi-camera" aria-hidden="true"></i>
+                </button>
+                ${hasCustomPhoto ? `<button type="button" class="wtrack-action-icon is-restore" data-id="${id}" data-name="${escapeCourierText(name)}" onclick="resetCourierPhoto(this.dataset.id, this.dataset.name)" title="Reset ke Foto Default" aria-label="Reset Foto Default"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>` : ''}`
+            : '';
 
         container.innerHTML += `
             <div class="d-flex align-items-center justify-content-between p-3 border rounded-3 mb-2 bg-light">
                 <div class="d-flex align-items-center gap-2">
                     <img src="${getCourierPhoto(id, name) || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}`}" style="width:32px; height:32px; object-fit:cover; border-radius:50%" alt="${escapeCourierText(name)}">
                     <div>
-                        <div class="fw-bold extra-small text-dark">${escapeCourierText(name)} ${roleBadge}</div>
+                        <div class="fw-bold extra-small text-dark d-flex align-items-center flex-wrap gap-1">${escapeCourierText(name)} ${roleBadge} ${branchBadge}</div>
                         <div class="extra-small text-muted" style="font-size:0.65rem;">ID: ${id.substring(0,8)}...</div>
                     </div>
                 </div>
                 <div class="d-flex gap-1">
+                ${photoButtonsHtml}
                 <button type="button" class="wtrack-action-icon is-edit" data-id="${id}" data-name="${escapeCourierText(name)}" onclick="promptEditCourierName(this.dataset.id, this.dataset.name)" title="Edit nama" aria-label="Edit nama">
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                 </button>
@@ -4011,6 +4108,177 @@ function renderManageCouriersList() {
         `;
     });
 }
+
+async function compressCourierAvatarFile(file, targetSize = 320, quality = 0.82) {
+    if (!file || !String(file.type || '').startsWith('image/')) {
+        throw new Error('Pilih file gambar (JPG, PNG, atau WebP).');
+    }
+    if (file.size > 15 * 1024 * 1024) {
+        throw new Error('Ukuran gambar maksimal 15 MB.');
+    }
+
+    let source = null;
+    let width = 0;
+    let height = 0;
+    let shouldCloseBitmap = false;
+
+    if (typeof createImageBitmap === 'function') {
+        try {
+            source = await createImageBitmap(file);
+            width = source.width;
+            height = source.height;
+            shouldCloseBitmap = true;
+        } catch (_) {
+            source = null;
+        }
+    }
+
+    if (!source) {
+        const rawUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+            reader.readAsDataURL(file);
+        });
+        source = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('Format gambar tidak didukung browser.'));
+            img.src = rawUrl;
+        });
+        width = source.naturalWidth || source.width;
+        height = source.naturalHeight || source.height;
+    }
+
+    const side = Math.min(width, height);
+    const sx = Math.max(0, Math.round((width - side) / 2));
+    const sy = height > width ? Math.max(0, Math.round((height - side) * 0.25)) : Math.max(0, Math.round((height - side) / 2));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(source, sx, sy, side, side, 0, 0, targetSize, targetSize);
+
+    if (shouldCloseBitmap && typeof source.close === 'function') {
+        try { source.close(); } catch (_) {}
+    }
+
+    let dataUrl = canvas.toDataURL('image/jpeg', quality);
+    if (dataUrl.length > 100000) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.70);
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+
+    if (dataUrl.length > 160000) {
+        throw new Error('Hasil kompresi gambar terlalu besar. Gunakan foto lain.');
+    }
+    return dataUrl;
+}
+
+function triggerCourierPhotoUpload(uid, displayName) {
+    if (!canManageCourierPhotos()) {
+        showToast('Hanya Superadmin Pusat yang dapat mengubah foto profil armada.');
+        return;
+    }
+    let input = document.getElementById('superadmin-courier-photo-input');
+    if (!input) {
+        input = document.createElement('input');
+        input.type = 'file';
+        input.id = 'superadmin-courier-photo-input';
+        input.accept = 'image/*';
+        input.className = 'd-none';
+        input.onchange = handleCourierPhotoFileSelected;
+        document.body.appendChild(input);
+    }
+    input.dataset.courierUid = uid || '';
+    input.dataset.courierName = displayName || 'Kurir';
+    input.value = '';
+    input.click();
+}
+window.triggerCourierPhotoUpload = triggerCourierPhotoUpload;
+
+async function handleCourierPhotoFileSelected(event) {
+    const input = event?.target;
+    const file = input?.files?.[0];
+    const uid = String(input?.dataset?.courierUid || '').trim();
+    const displayName = String(input?.dataset?.courierName || 'Kurir').trim();
+    if (!file || !uid) return;
+    if (!canManageCourierPhotos()) {
+        showToast('Hanya Superadmin Pusat yang dapat mengubah foto profil armada.');
+        return;
+    }
+    try {
+        showToast(`Mengompres & mengunggah foto ${displayName}...`);
+        const dataUrl = await compressCourierAvatarFile(file);
+        const activeDb = getDb();
+        if (!activeDb) throw new Error('Koneksi database belum siap.');
+        await activeDb.collection('users').doc(uid).set({
+            photoUrl: dataUrl,
+            photoUpdatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        if (!registeredUsersObjects[uid]) registeredUsersObjects[uid] = { userId: uid, name: displayName };
+        registeredUsersObjects[uid] = { ...registeredUsersObjects[uid], photoUrl: dataUrl };
+        Object.keys(registeredUsersObjects).forEach(k => {
+            if (registeredUsersObjects[k] && registeredUsersObjects[k].userId === uid) {
+                registeredUsersObjects[k] = { ...registeredUsersObjects[k], photoUrl: dataUrl };
+            }
+        });
+
+        renderManageCouriersList();
+        renderCourierOptions();
+        renderRecentShipments();
+        refreshAllMonitorData();
+        if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
+        if (typeof window.renderFleetVehicles === 'function') window.renderFleetVehicles();
+        showToast(`Foto profil ${displayName} berhasil diperbarui!`);
+    } catch (e) {
+        alert(`Gagal memperbarui foto ${displayName}: ${e.message}`);
+    } finally {
+        if (input) input.value = '';
+    }
+}
+window.handleCourierPhotoFileSelected = handleCourierPhotoFileSelected;
+
+async function resetCourierPhoto(uid, displayName) {
+    if (!canManageCourierPhotos()) {
+        showToast('Hanya Superadmin Pusat yang dapat mereset foto profil armada.');
+        return;
+    }
+    if (!uid || !confirm(`Reset foto profil "${displayName}" ke foto default?`)) return;
+    try {
+        const activeDb = getDb();
+        if (!activeDb) throw new Error('Koneksi database belum siap.');
+        const deleteVal = (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue)
+            ? firebase.firestore.FieldValue.delete()
+            : '';
+        await activeDb.collection('users').doc(uid).set({
+            photoUrl: deleteVal,
+            photoUpdatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        Object.keys(registeredUsersObjects).forEach(k => {
+            if (k === uid || (registeredUsersObjects[k] && registeredUsersObjects[k].userId === uid)) {
+                const copy = { ...registeredUsersObjects[k] };
+                delete copy.photoUrl;
+                registeredUsersObjects[k] = copy;
+            }
+        });
+
+        renderManageCouriersList();
+        renderCourierOptions();
+        renderRecentShipments();
+        refreshAllMonitorData();
+        if (typeof updateMapMarkers === 'function') updateMapMarkers(activeFilter);
+        if (typeof window.renderFleetVehicles === 'function') window.renderFleetVehicles();
+        showToast(`Foto profil ${displayName} dikembalikan ke default.`);
+    } catch (e) {
+        alert(`Gagal mereset foto ${displayName}: ${e.message}`);
+    }
+}
+window.resetCourierPhoto = resetCourierPhoto;
 
 async function promptEditCourierName(id, currentName) {
     const newName = prompt(`Masukkan nama baru untuk kurir "${currentName}":`, currentName);

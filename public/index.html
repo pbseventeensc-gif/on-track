@@ -3215,8 +3215,10 @@
                     <div class="col-lg-6">
                         <div class="border rounded-4 p-4 bg-white shadow-sm">
                             <h6 class="fw-bold mb-3"><i class="bi bi-person-gear me-2"></i>Kelola Akun Kurir &amp; Driver</h6>
-                            <p class="extra-small text-muted mb-3">Ubah nama atau hapus akun kurir dan driver. Riwayat pengiriman tetap disimpan.</p>
-                            <div id="manage-couriers-container" class="overflow-y-auto" style="max-height: 250px;">
+                            <p id="manage-couriers-subtitle" class="extra-small text-muted mb-2">Ubah nama atau hapus akun kurir dan driver. Riwayat pengiriman tetap disimpan.</p>
+                            <input type="search" id="manage-couriers-search" class="form-control form-control-sm mb-2" style="border-radius: 8px; font-size: 0.78rem;" placeholder="Cari nama kurir / driver / cabang..." oninput="renderManageCouriersList()" autocomplete="off">
+                            <input type="file" id="superadmin-courier-photo-input" accept="image/*" class="d-none" onchange="handleCourierPhotoFileSelected(event)">
+                            <div id="manage-couriers-container" class="overflow-y-auto" style="max-height: 420px;">
                                 <p class="text-center py-3 text-muted extra-small">Loading daftar kurir...</p>
                             </div>
                         </div>
@@ -4303,7 +4305,7 @@
 <script src="/js/fleet_vehicles.js?v=20261229.2"></script>
 <script src="js/delivery_identity.js?v=20261114.1"></script>
 <script src="/js/sj_links.js?v=20261118.2"></script>
-<script src="/js/app.js?v=20261231.2"></script>
+<script src="/js/app.js?v=20261231.3"></script>
 <script src="/js/customer_master.js?v=20261114.1"></script>
 <script src="/js/bulk_assignment.js?v=20261114.1"></script>
 <script src="/js/kpi.js?v=20261114.1"></script>

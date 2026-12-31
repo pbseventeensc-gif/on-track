@@ -1988,7 +1988,7 @@
         // Kurir Barang Cabang Cikokol (3 Personil)
         { canonicalId: 'faturahman', displayName: 'Faturahman', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'VMYFPqygNbQr59w0C6oTjn1m62M2', avatar: 'https://ui-avatars.com/api/?name=Faturahman&background=FF471D&color=fff', tokens: ['faturahman', 'vmyfpqygnbqr59w0c6otjn1m62m2'] },
         { canonicalId: 'adit_prasetyo', displayName: 'Adit Prasetyo', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: 'nPgv1SG689exJHC9EHxhmzzmtIx2', avatar: 'https://ui-avatars.com/api/?name=Adit+Prasetyo&background=FF471D&color=fff', tokens: ['aditprasetyo', 'adit prasetyo', 'npgv1sg689exjhc9ehxhmzzmtix2'] },
-        { canonicalId: 'danang', displayName: 'Danang', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: '7RMaTApPjWTPVKpSToYtWARQeor2', avatar: 'https://ui-avatars.com/api/?name=Danang&background=FF471D&color=fff', tokens: ['danang', '7rmatappjwtpvkpstoytwarqeor2'] },
+        { canonicalId: 'danang', displayName: 'Danang', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'cikokol', courierType: 'barang', defaultUid: '7RMaTApPjWTPVKpSToYtWARQeor2', avatar: 'assets/couriers/Danang.jpeg', tokens: ['danang', '7rmatappjwtpvkpstoytwarqeor2'] },
 
         // Kurir & Driver Cabang Pasar Minggu (9 Personil)
         { canonicalId: 'reizky', displayName: 'Reizky', role: 'Kurir Motor', vehicleType: 'motor', branchId: 'pasar_minggu', courierType: 'barang', defaultUid: 'wDg4SHuLaXSMzJ21rr9OdH5JnVs2', avatar: 'assets/couriers/Reizky.jpeg', tokens: ['reizky', 'wdg4shulaxsmzj21rr9odh5jnvs2'] },
@@ -2123,8 +2123,18 @@
         return base ? `${base}/${clean}` : clean;
     }
 
+    function isValidCourierPhotoUrl(url) {
+        if (typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        if (!trimmed || trimmed.includes('ui-avatars.com')) return false;
+        return /^(?:data:image\/|https?:\/\/|\/?assets\/)/i.test(trimmed);
+    }
+
     function resolveOfficialAvatar(courierObj) {
         if (!courierObj) return '';
+        if (isValidCourierPhotoUrl(courierObj.customPhotoUrl)) {
+            return courierObj.customPhotoUrl.trim();
+        }
         const norm = resolveCourierProfile(
             courierObj.email || courierObj.canonicalId || courierObj.name || courierObj.id,
             courierObj.uid || courierObj.id
@@ -3371,6 +3381,14 @@
                 if (!currentCourier.avatar || currentCourier.avatar.includes('ui-avatars.com')) {
                     currentCourier.avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(fsName)}&background=FF471D&color=fff`;
                 }
+            }
+            const fsPhoto = String(uData.photoUrl || '').trim();
+            if (isValidCourierPhotoUrl(fsPhoto)) {
+                currentCourier.customPhotoUrl = fsPhoto;
+                currentCourier.avatar = fsPhoto;
+            } else if (currentCourier.customPhotoUrl) {
+                delete currentCourier.customPhotoUrl;
+                currentCourier.avatar = resolveOfficialAvatar(currentCourier);
             }
             if (uData.branchId) {
                 currentCourier.branchId = uData.branchId;
@@ -6562,7 +6580,7 @@
 </script>
 <script src="js/courier_route.js?v=20261205.1"></script>
 
-<script src="js/courier_updates.js?v=20261117.1" data-build="d9bd1a5e134bce54"></script>
+<script src="js/courier_updates.js?v=20261117.1" data-build="8bad955c5831ec34"></script>
 <script>
     if (typeof window !== 'undefined' && !window.WTRACK_LOCAL_SANDBOX && window.location?.protocol === 'https:' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {
